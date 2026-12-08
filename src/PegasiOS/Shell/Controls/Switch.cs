@@ -1,19 +1,20 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
-using System.Drawing;
-using Cosmos.Kernel.System.Graphics;
 
 namespace PegasiOS.Shell.Controls;
 
-/// <summary>An on/off switch: a tap moves the knob to the other side.</summary>
+/// <summary>
+/// An on/off switch: a tap moves the knob to the other side. The skin holds the whole switch
+/// as one picture for each side, at rest and under the finger.
+/// </summary>
 internal sealed class Switch : TouchButton
 {
+    /// <summary>The width of the skin's pictures of the switch.</summary>
     public const int TrackWidth = 96;
-    public const int TrackHeight = 52;
 
-    /// <summary>Space between the knob and the edge of the track.</summary>
-    private const int KnobInset = 6;
+    /// <summary>The height of the skin's pictures of the switch.</summary>
+    public const int TrackHeight = 52;
 
     private bool _checked;
 
@@ -29,14 +30,15 @@ internal sealed class Switch : TouchButton
             if (value != _checked)
             {
                 _checked = value;
-                MarkDirty();
+                ShowSide();
             }
         }
     }
 
-    public Switch(int x, int y, bool isChecked = false) : base(null, x, y, TrackWidth, TrackHeight)
+    public Switch(int x, int y, bool isChecked = false) : base(null, x, y, TrackWidth, TrackHeight, null, null)
     {
         _checked = isChecked;
+        ShowSide();
     }
 
     protected override void OnTap()
@@ -45,16 +47,16 @@ internal sealed class Switch : TouchButton
         Changed?.Invoke();
     }
 
-    public override void Draw()
+    /// <summary>Takes the frames of the side the knob is on.</summary>
+    private void ShowSide()
     {
-        Clear(Color.Transparent);
-
-        Canvas buffer = GetBuffer();
-        Color track = _checked ? Palette.Accent : Palette.Off;
-        Shapes.FillRoundedRectangle(buffer, IsPressed ? Palette.AccentPressed : track, 0, 0, Width, Height, Height / 2);
-
-        int center = Height / 2;
-        int knobX = _checked ? Width - center - 1 : center;
-        buffer.DrawFilledCircle(Palette.Text, knobX, center, center - KnobInset);
+        if (_checked)
+        {
+            SetFrames("check.on.normal", "check.on.depressed");
+        }
+        else
+        {
+            SetFrames("check.off.normal", "check.off.depressed");
+        }
     }
 }

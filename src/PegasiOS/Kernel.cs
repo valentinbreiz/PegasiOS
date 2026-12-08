@@ -41,7 +41,10 @@ public class Kernel : Sys.Kernel
             MouseManager.SetScreenSize(canvas.Width, canvas.Height);
             MouseManager.SetPosition(canvas.Width / 2, canvas.Height / 2);
 
+            // The kit starts with its own skin, which its components keep. The shell's controls
+            // take their frames from the shell's.
             Gui.Initialize(canvas, PCScreenFont.DefaultFont);
+            ShellSkin.Load();
             _shell = new PhoneShell(canvas, DeviceFacts.Read(canvas));
 
             Log.WriteString("[PegasiOS] panel ");

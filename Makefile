@@ -3,13 +3,14 @@
 #   make build              build output-arm64/PegasiOS.iso
 #   make run                build, then boot it in a QEMU window
 #   make shot               build, boot headless and save the screen to out/home.png
+#   make skin               draw the shell's skin again, after a change to scripts/make-skin.py
 #   make clean              remove build outputs
 #
 # CONFIG=Release builds the release configuration.
 
 CONFIG ?= Debug
 
-.PHONY: build run shot clean
+.PHONY: build run shot skin clean
 
 build:
 	scripts/build.sh $(CONFIG)
@@ -19,6 +20,9 @@ run: build
 
 shot: build
 	python3 -I scripts/vm-drive.py --out out sleep=1 shot=home
+
+skin:
+	python3 -I scripts/make-skin.py
 
 clean:
 	rm -rf output-arm64 out bin obj src/*/bin src/*/obj

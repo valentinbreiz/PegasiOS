@@ -2,7 +2,7 @@
 
 using System.Drawing;
 using Aura.UI;
-using Cosmos.Kernel.System.Graphics;
+using Aura.UI.Skin;
 
 namespace PegasiOS.Shell.Controls;
 
@@ -16,9 +16,9 @@ internal sealed class ListRow : TouchButton
     public const int RowHeight = 80;
 
     private const int Padding = 20;
-    private const int ArrowSize = 10;
-    private const int ArrowThickness = 3;
 
+    private readonly Frame _arrow;
+    private readonly Frame _separator;
     private string _value;
 
     /// <summary>The text on the right of the row.</summary>
@@ -38,10 +38,12 @@ internal sealed class ListRow : TouchButton
     /// <summary>False for the last row of a card, which has no row under it to be separated from.</summary>
     public bool ShowSeparator { get; set; } = true;
 
-    public ListRow(string title, string value, int x, int y, int width) : base(title, x, y, width, RowHeight)
+    public ListRow(string title, string value, int x, int y, int width)
+        : base(title, x, y, width, RowHeight, null, "list.selection")
     {
         _value = value;
-        Radius = Card.Radius;
+        _arrow = ShellSkin.GetFrame("list.arrow");
+        _separator = ShellSkin.GetFrame("list.separator");
     }
 
     public override void Update()
@@ -57,11 +59,8 @@ internal sealed class ListRow : TouchButton
     {
         Clear(Color.Transparent);
 
-        Canvas buffer = GetBuffer();
-        if (IsPressed)
-        {
-            Shapes.FillRoundedRectangle(buffer, Palette.SurfacePressed, 0, 0, Width, Height, Radius);
-        }
+        // Nothing at rest, the skin's selection under the finger.
+        DrawFrame(Frame, 0, 0, Width, Height);
 
         int textY = (Height - Gui.Font.Height) / 2;
         DrawString(Text, Gui.Font, Palette.Text, Padding, textY);
@@ -69,25 +68,18 @@ internal sealed class ListRow : TouchButton
         int right = Width - Padding;
         if (Click is not null)
         {
-            DrawArrow(buffer, right - ArrowSize, Height / 2);
-            right -= ArrowSize + Padding;
+            // The skin places the arrow at the right of the rectangle it is given, at its own
+            // size: the frame's right border is the arrow's width.
+            DrawFrame(_arrow, 0, 0, right, Height);
+            right -= _arrow.RightBorder + Padding;
         }
 
         DrawString(_value, Gui.Font, Palette.DimText, right - Gui.Font.MeasureString(_value), textY);
 
         if (ShowSeparator)
         {
-            buffer.DrawFilledRectangle(Palette.Separator, Padding, Height - 1, Width - (Padding * 2), 1);
-        }
-    }
-
-    /// <summary>An arrow head pointing right, its tip at the right end of the row's content.</summary>
-    private static void DrawArrow(Canvas buffer, int x, int centerY)
-    {
-        for (int i = 0; i < ArrowThickness; i++)
-        {
-            buffer.DrawLine(Palette.DimText, x + i, centerY - ArrowSize, x + ArrowSize + i, centerY);
-            buffer.DrawLine(Palette.DimText, x + ArrowSize + i, centerY, x + i, centerY + ArrowSize);
+            // The skin places the line at the bottom of the rectangle and stretches it across.
+            DrawFrame(_separator, Padding, 0, Width - (Padding * 2), Height);
         }
     }
 }

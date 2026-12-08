@@ -36,11 +36,11 @@ internal abstract class Screen : Container
     /// <summary>The width a control has when it spans the screen between its margins.</summary>
     protected int ContentWidth => Width - (Margin * 2);
 
-    protected Screen(PhoneShell shell, string name) : base(0, shell.ContentTop, shell.Width, shell.ContentHeight)
+    protected Screen(PhoneShell shell, string name)
+        : base(0, shell.ContentTop, shell.Width, shell.ContentHeight, "window.screen")
     {
         Shell = shell;
         Name = name;
-        Background = Palette.Background;
     }
 
     /// <summary>Called once per frame while the screen is the one shown.</summary>

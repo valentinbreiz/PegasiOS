@@ -36,10 +36,8 @@ internal sealed class NavigationBar : Container
         set => _back.Enabled = value;
     }
 
-    public NavigationBar(int y, int width) : base(0, y, width, BarHeight)
+    public NavigationBar(int y, int width) : base(0, y, width, BarHeight, "window.bar")
     {
-        Background = Palette.Bar;
-
         int third = width / 3;
         _back = new NavigationButton(NavigationGlyph.Back, 0, 0, third, BarHeight);
         _home = new NavigationButton(NavigationGlyph.Home, third, 0, width - (third * 2), BarHeight);

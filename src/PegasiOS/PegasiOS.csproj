@@ -14,9 +14,12 @@
     <PackageReference Include="Cosmos.Kernel.System" Version="$(PegasiCosmosVersion)" />
   </ItemGroup>
 
-  <!-- The home screen's wallpaper, which Shell/Wallpaper.cs reads under this name. -->
+  <!-- Every file under Resources/ (the wallpaper, the shell's skin) is embedded as
+       "PegasiOS/<path under Resources, '/'-separated>", the name EmbeddedFiles reads it under. -->
   <ItemGroup>
-    <EmbeddedResource Include="Resources\51-pegasi.png" LogicalName="PegasiOS/51-pegasi.png" />
+    <EmbeddedResource Include="Resources\**\*">
+      <LogicalName>PegasiOS/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <!-- The UI kit the shell and its controls are built on: Aura.UI, which has a

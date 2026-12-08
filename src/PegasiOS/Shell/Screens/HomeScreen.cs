@@ -1,7 +1,6 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
-using System.Drawing;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using PegasiOS.Shell.Controls;
@@ -19,12 +18,8 @@ internal sealed class HomeScreen : Screen
     private const int TilesTopMargin = 56;
     private const int TilesPerRow = 3;
 
-    private static readonly Color[] s_tileColors =
-    [
-        Color.FromArgb(0xFF, 0x2F, 0x8F, 0xE8),
-        Color.FromArgb(0xFF, 0x2E, 0xA8, 0x7E),
-        Color.FromArgb(0xFF, 0xD9, 0x7A, 0x2B)
-    ];
+    /// <summary>The frames of the skin the tiles' icons take in turn, one color each.</summary>
+    private static readonly string[] s_tileFrames = ["button.tile.1", "button.tile.2", "button.tile.3"];
 
     private readonly Wallpaper? _wallpaper;
     private readonly ScaledLabel _clock;
@@ -34,6 +29,11 @@ internal sealed class HomeScreen : Screen
     public HomeScreen(PhoneShell shell, Screen[] apps) : base(shell, "Home")
     {
         _wallpaper = Wallpaper.Load(shell.Width, shell.Height);
+        if (_wallpaper is not null)
+        {
+            // The wallpaper covers the screen: the skin's background would never show under it.
+            SetNormalFrame(null);
+        }
 
         _clock = new ScaledLabel("00:00", Palette.Text, ClockScale, 0, 0);
         _date = new Label(string.Empty, Palette.DimText, 0, 0);
@@ -49,7 +49,7 @@ internal sealed class HomeScreen : Screen
             Screen app = apps[i];
             int x = i % TilesPerRow * (AppTile.TileWidth + gap);
             int y = i / TilesPerRow * AppTile.TileHeight;
-            tiles.AddChild(new AppTile(app.Name, s_tileColors[i % s_tileColors.Length], x, y)
+            tiles.AddChild(new AppTile(app.Name, s_tileFrames[i % s_tileFrames.Length], x, y)
             {
                 Click = () => shell.Open(app)
             });

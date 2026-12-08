@@ -17,7 +17,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and three screens. Home has the clock and a tile per screen over a wallpaper, About lists the hardware the kernel found, Controls has a switch, a slider and a button that work.
-- The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too.
+- The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
@@ -34,6 +34,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 make build    # output-arm64/PegasiOS.iso
 make run      # build, then boot it in a QEMU window
 make shot     # build, boot without a window, save the screen to out/home.png
+make skin     # draw the shell's skin again, after a change to scripts/make-skin.py
 ```
 
 The first build installs the Cosmos IL patcher of the pinned version under `.tools/`, so the global tools of the machine are not touched.
@@ -48,12 +49,25 @@ python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-272 sleep=0.4 tap sleep
 
 The shell writes what it does on the serial line (`[PegasiOS] screen Controls`, `[PegasiOS] taps 2`), which lands in `out/uart.log`.
 
+## The skin
+
+The shell's controls (the buttons, the switch, the slider, the tiles, the cards and their rows, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`ShellSkin.GetFrame("button.normal")`) and the UI kit draws them, stretching what has to stretch. The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
+
+| File | What it holds |
+|---|---|
+| `PegasiSheet.bmp` | every picture, on one sheet |
+| `Pegasi.skin.xml` | the frames: where each picture is on the sheet and how it stretches |
+
+`scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a control looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
+
+The kit's own components (the Aura button and the text box of the Controls screen) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, the wallpaper under `Resources/` |
-| `scripts/` | build, the PinePhone virtual machine, the screen driver |
+| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, the wallpaper and the shell's skin under `Resources/` |
+| `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin |
 | `docs/pinephone.md` | the device and its virtual machine |
 | `global.json` | the Cosmos version everything builds against |
 

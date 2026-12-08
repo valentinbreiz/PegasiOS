@@ -22,10 +22,8 @@ internal sealed class StatusBar : Container
         set => _time.Text = value;
     }
 
-    public StatusBar(int width) : base(0, 0, width, BarHeight)
+    public StatusBar(int width) : base(0, 0, width, BarHeight, "window.bar")
     {
-        Background = Palette.Bar;
-
         int textY = (BarHeight - Gui.Font.Height) / 2;
         _time = new Label(string.Empty, Palette.Text, Padding, textY);
         AddChild(_time);

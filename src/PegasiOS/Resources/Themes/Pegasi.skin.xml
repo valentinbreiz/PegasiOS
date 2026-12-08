@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+  The Pegasi skin: the frames PegasiOS's shell draws its controls with.
+
+  This file and PegasiSheet.bmp are written by scripts/make-skin.py. Do not edit
+  them by hand: change the script, run "make skin" and commit all three.
+
+  The format is the one of the UI kit's skins (Aura.UI). A frame is one region
+  of the sheet or several. A region placed left, right, top or bottom keeps its
+  size on that side, one placed center keeps it in the middle, and one marked
+  stretch fills what the others leave.
+
+  The kit loads the frames whose name starts with one of the families of
+  controls it knows (button, check, slider, rail, list, window, input, cursor),
+  so the frames of the shell's controls are named within them.
+-->
+
+<skin name="Pegasi">
+
+  <resources>
+    <bitmap name="controls" contentPath="PegasiSheet" />
+  </resources>
+
+  <frames>
+    <!-- TouchButton: a rectangle with round corners, lighter while it is pressed -->
+    <frame name="button.normal">
+      <region source="controls" hplacement="left" vplacement="top" x="128" y="167" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="145" y="167" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="top" x="147" y="167" w="17" h="17" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="128" y="184" w="17" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="145" y="184" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="147" y="184" w="17" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="128" y="186" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="145" y="186" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="147" y="186" w="17" h="17" />
+    </frame>
+    <frame name="button.pressed">
+      <region source="controls" hplacement="left" vplacement="top" x="165" y="167" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="182" y="167" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="top" x="184" y="167" w="17" h="17" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="165" y="184" w="17" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="182" y="184" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="184" y="184" w="17" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="165" y="186" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="182" y="186" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="184" y="186" w="17" h="17" />
+    </frame>
+
+    <!-- AppTile: the square under the letter, one color per tile in turn -->
+    <frame name="button.tile.1">
+      <region source="controls" hplacement="left" vplacement="top" x="0" y="0" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="29" y="0" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="top" x="31" y="0" w="29" h="29" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="0" y="29" w="29" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="29" y="29" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="31" y="29" w="29" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="0" y="31" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="29" y="31" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="31" y="31" w="29" h="29" />
+    </frame>
+    <frame name="button.tile.2">
+      <region source="controls" hplacement="left" vplacement="top" x="61" y="0" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="90" y="0" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="top" x="92" y="0" w="29" h="29" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="61" y="29" w="29" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="90" y="29" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="92" y="29" w="29" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="61" y="31" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="90" y="31" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="92" y="31" w="29" h="29" />
+    </frame>
+    <frame name="button.tile.3">
+      <region source="controls" hplacement="left" vplacement="top" x="122" y="0" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="151" y="0" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="top" x="153" y="0" w="29" h="29" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="122" y="29" w="29" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="151" y="29" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="153" y="29" w="29" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="122" y="31" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="151" y="31" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="153" y="31" w="29" h="29" />
+    </frame>
+    <frame name="button.tile.pressed">
+      <region source="controls" hplacement="left" vplacement="top" x="183" y="0" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="212" y="0" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="top" x="214" y="0" w="29" h="29" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="183" y="29" w="29" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="212" y="29" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="214" y="29" w="29" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="183" y="31" w="29" h="29" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="212" y="31" w="2" h="29" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="214" y="31" w="29" h="29" />
+    </frame>
+
+    <!-- NavigationButton: what lights up under the finger, and the two glyphs -->
+    <frame name="button.navigation.pressed">
+      <region source="controls" hplacement="left" vplacement="top" x="202" y="167" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="219" y="167" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="top" x="221" y="167" w="17" h="17" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="202" y="184" w="17" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="219" y="184" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="221" y="184" w="17" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="202" y="186" w="17" h="17" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="219" y="186" w="2" h="17" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="221" y="186" w="17" h="17" />
+    </frame>
+    <frame name="button.navigation.back">
+      <region source="controls" hplacement="center" vplacement="center" x="0" y="213" w="20" h="26" />
+    </frame>
+    <frame name="button.navigation.back.disabled">
+      <region source="controls" hplacement="center" vplacement="center" x="21" y="213" w="20" h="26" />
+    </frame>
+    <frame name="button.navigation.home">
+      <region source="controls" hplacement="center" vplacement="center" x="56" y="213" w="96" h="8" />
+    </frame>
+    <frame name="button.navigation.home.disabled">
+      <region source="controls" hplacement="center" vplacement="center" x="153" y="213" w="96" h="8" />
+    </frame>
+
+    <!-- Switch: the whole switch, off and on, at rest and under the finger -->
+    <frame name="check.off.normal">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="0" y="61" w="96" h="52" />
+    </frame>
+    <frame name="check.off.depressed">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="97" y="61" w="96" h="52" />
+    </frame>
+    <frame name="check.on.normal">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="0" y="114" w="96" h="52" />
+    </frame>
+    <frame name="check.on.depressed">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="97" y="114" w="96" h="52" />
+    </frame>
+
+    <!-- TouchSlider: the rail, its part before the knob, and the knob -->
+    <frame name="rail.horizontal">
+      <region source="controls" hplacement="left" vplacement="stretch" x="0" y="240" w="4" h="8" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="4" y="240" w="4" h="8" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="8" y="240" w="4" h="8" />
+    </frame>
+    <frame name="rail.horizontal.filled">
+      <region source="controls" hplacement="left" vplacement="stretch" x="13" y="240" w="4" h="8" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="17" y="240" w="4" h="8" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="21" y="240" w="4" h="8" />
+    </frame>
+    <frame name="slider.horizontal.normal">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="194" y="114" w="45" h="45" />
+    </frame>
+    <frame name="slider.horizontal.depressed">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="0" y="167" w="45" h="45" />
+    </frame>
+
+    <!-- Card and ListRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something -->
+    <frame name="list">
+      <region source="controls" hplacement="left" vplacement="top" x="46" y="167" w="19" h="19" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="65" y="167" w="2" h="19" />
+      <region source="controls" hplacement="right" vplacement="top" x="67" y="167" w="19" h="19" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="46" y="186" w="19" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="65" y="186" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="67" y="186" w="19" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="46" y="188" w="19" h="19" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="65" y="188" w="2" h="19" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="67" y="188" w="19" h="19" />
+    </frame>
+    <frame name="list.selection">
+      <region source="controls" hplacement="left" vplacement="top" x="87" y="167" w="19" h="19" />
+      <region source="controls" hplacement="stretch" vplacement="top" x="106" y="167" w="2" h="19" />
+      <region source="controls" hplacement="right" vplacement="top" x="108" y="167" w="19" h="19" />
+      <region source="controls" hplacement="left" vplacement="stretch" x="87" y="186" w="19" h="2" />
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="106" y="186" w="2" h="2" />
+      <region source="controls" hplacement="right" vplacement="stretch" x="108" y="186" w="19" h="2" />
+      <region source="controls" hplacement="left" vplacement="bottom" x="87" y="188" w="19" h="19" />
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="106" y="188" w="2" h="19" />
+      <region source="controls" hplacement="right" vplacement="bottom" x="108" y="188" w="19" h="19" />
+    </frame>
+    <frame name="list.separator">
+      <region source="controls" hplacement="stretch" vplacement="bottom" x="36" y="240" w="4" h="1" />
+    </frame>
+    <frame name="list.arrow">
+      <region source="controls" hplacement="right" vplacement="center" x="42" y="213" w="13" h="22" />
+    </frame>
+
+    <!-- Screen, StatusBar and NavigationBar: their background, one flat color each -->
+    <frame name="window.screen">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="26" y="240" w="4" h="4" />
+    </frame>
+    <frame name="window.bar">
+      <region source="controls" hplacement="stretch" vplacement="stretch" x="31" y="240" w="4" h="4" />
+    </frame>
+
+  </frames>
+
+</skin>

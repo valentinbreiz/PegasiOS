@@ -17,8 +17,8 @@ internal sealed class Wallpaper
     /// <summary>Who the picture is credited to. Its license asks for the credit to be shown.</summary>
     public const string Credit = "ESO/Digitized Sky Survey 2";
 
-    /// <summary>The picture's name in the kernel's resources, given by PegasiOS.csproj.</summary>
-    private const string ResourceName = "PegasiOS/51-pegasi.png";
+    /// <summary>The picture's path among the files embedded in the kernel.</summary>
+    private const string FileName = "51-pegasi.png";
 
     private readonly Image _image;
 
@@ -44,8 +44,7 @@ internal sealed class Wallpaper
     {
         try
         {
-            using Stream stream = typeof(Wallpaper).Assembly.GetManifestResourceStream(ResourceName)
-                ?? throw new FileNotFoundException("Embedded resource not found", ResourceName);
+            using Stream stream = EmbeddedFiles.Open(FileName);
             Png image = new(stream);
 
             Log.WriteString("[PegasiOS] wallpaper ");

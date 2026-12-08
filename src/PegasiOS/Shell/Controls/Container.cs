@@ -7,17 +7,21 @@ namespace PegasiOS.Shell.Controls;
 
 /// <summary>
 /// A component that owns the components on it: it updates them, and when one of them changed it
-/// draws its background again and all of them over it. The kit draws a component into its parent
+/// draws its frame again and all of them over it. The kit draws a component into its parent
 /// but leaves the parent to say when; this is the shell's answer, the same for a bar, a card and
 /// a whole screen.
 /// </summary>
 internal class Container : Component
 {
-    /// <summary>What the container is cleared to before its children are drawn.</summary>
-    public Color Background { get; set; } = Color.Transparent;
-
-    public Container(int x, int y, int width, int height) : base(x, y, width, height)
+    /// <param name="frame">
+    /// The frame of the shell's skin drawn under the components, null for nothing under them.
+    /// </param>
+    public Container(int x, int y, int width, int height, string? frame = null) : base(x, y, width, height)
     {
+        if (frame is not null)
+        {
+            SetNormalFrame(ShellSkin.GetFrame(frame));
+        }
     }
 
     /// <summary>Updates the visible children. A container has no look of its own under the pointer.</summary>
@@ -69,7 +73,8 @@ internal class Container : Component
 
     public override void Draw()
     {
-        Clear(Background);
+        Clear(Color.Transparent);
+        DrawFrame(Frame, 0, 0, Width, Height);
         DrawBackground();
 
         for (int i = 0; i < Children.Count; i++)
@@ -83,7 +88,7 @@ internal class Container : Component
         }
     }
 
-    /// <summary>Draws what sits under the children, over the cleared background. Nothing by default.</summary>
+    /// <summary>Draws what sits under the children, over the container's frame. Nothing by default.</summary>
     protected virtual void DrawBackground()
     {
     }

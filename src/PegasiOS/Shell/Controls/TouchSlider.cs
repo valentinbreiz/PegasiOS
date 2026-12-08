@@ -4,14 +4,14 @@ using System;
 using System.Drawing;
 using Aura.UI;
 using Aura.UI.Components;
-using Cosmos.Kernel.System.Graphics;
+using Aura.UI.Skin;
 
 namespace PegasiOS.Shell.Controls;
 
 /// <summary>
 /// A horizontal slider with a knob large enough for a finger, Value from 0 to Maximum. A press
 /// anywhere on it takes the knob, which then follows the finger until it lifts, on or off the
-/// slider.
+/// slider. The rail, its part before the knob and the knob are frames of the shell's skin.
 /// </summary>
 internal sealed class TouchSlider : Component
 {
@@ -19,7 +19,16 @@ internal sealed class TouchSlider : Component
     public const int SliderHeight = 56;
 
     private const int KnobRadius = 22;
+
+    /// <summary>The knob's picture in the skin: the pixel at the knob's center and its radius on each side.</summary>
+    private const int KnobSize = (KnobRadius * 2) + 1;
+
     private const int RailHeight = 8;
+
+    private readonly Frame _rail;
+    private readonly Frame _filledRail;
+    private readonly Frame _knob;
+    private readonly Frame _heldKnob;
 
     private int _value;
     private bool _dragging;
@@ -44,6 +53,10 @@ internal sealed class TouchSlider : Component
 
     public TouchSlider(int x, int y, int width) : base(x, y, width, SliderHeight)
     {
+        _rail = ShellSkin.GetFrame("rail.horizontal");
+        _filledRail = ShellSkin.GetFrame("rail.horizontal.filled");
+        _knob = ShellSkin.GetFrame("slider.horizontal.normal");
+        _heldKnob = ShellSkin.GetFrame("slider.horizontal.depressed");
     }
 
     public override void Update()
@@ -85,13 +98,14 @@ internal sealed class TouchSlider : Component
     {
         Clear(Color.Transparent);
 
-        Canvas buffer = GetBuffer();
         int travel = Math.Max(0, Width - (KnobRadius * 2));
         int knobX = KnobRadius + (travel * _value / Maximum);
         int railY = (Height - RailHeight) / 2;
 
-        Shapes.FillRoundedRectangle(buffer, Palette.Off, 0, railY, Width, RailHeight, RailHeight / 2);
-        Shapes.FillRoundedRectangle(buffer, Palette.Accent, 0, railY, knobX, RailHeight, RailHeight / 2);
-        buffer.DrawFilledCircle(_dragging ? Palette.AccentPressed : Palette.Text, knobX, Height / 2, KnobRadius);
+        // The rail across the slider, then its filled part up to the knob's center, where the
+        // knob covers its end.
+        DrawFrame(_rail, 0, railY, Width, RailHeight);
+        DrawFrame(_filledRail, 0, railY, knobX, RailHeight);
+        DrawFrame(_dragging ? _heldKnob : _knob, knobX - KnobRadius, (Height / 2) - KnobRadius, KnobSize, KnobSize);
     }
 }

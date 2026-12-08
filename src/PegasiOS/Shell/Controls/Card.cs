@@ -4,12 +4,10 @@ using Aura.UI.Components;
 
 namespace PegasiOS.Shell.Controls;
 
-/// <summary>A rounded panel that groups rows and controls on a screen.</summary>
+/// <summary>A panel that groups rows and controls on a screen: the skin's frame of a list.</summary>
 internal sealed class Card : Container
 {
-    public const int Radius = 18;
-
-    public Card(int x, int y, int width, int height) : base(x, y, width, height)
+    public Card(int x, int y, int width, int height) : base(x, y, width, height, "list")
     {
     }
 
@@ -28,11 +26,6 @@ internal sealed class Card : Container
         }
 
         return card;
-    }
-
-    protected override void DrawBackground()
-    {
-        Shapes.FillRoundedRectangle(GetBuffer(), Palette.Surface, 0, 0, Width, Height, Radius);
     }
 
     /// <summary>Puts a control on the right of a row of the card, centered on the row's height.</summary>
