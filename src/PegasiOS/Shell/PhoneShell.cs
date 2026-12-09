@@ -2,11 +2,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using PegasiOS.Hardware;
+using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
 using PegasiOS.Shell.Screens;
 
@@ -15,7 +17,8 @@ namespace PegasiOS.Shell;
 /// <summary>
 /// The phone's interface: the status bar, the screen shown and the navigation bar, each a root
 /// component of the UI kit, and the history of screens Back walks. The kernel calls Update once
-/// per pass and Draw when Update says the picture changed.
+/// per pass and Draw when Update says the picture changed. The shell also keeps the phone's
+/// processes, and counts for each app the time the screen shown takes.
 /// </summary>
 internal sealed class PhoneShell
 {
@@ -45,6 +48,9 @@ internal sealed class PhoneShell
 
     /// <summary>The height a screen has between the two bars.</summary>
     public int ContentHeight => Height - StatusBar.BarHeight - NavigationBar.BarHeight;
+
+    /// <summary>The phone's processes: the shell, and each app whose code is loaded.</summary>
+    public ProcessTable Processes { get; } = new();
 
     private Screen Current => _history[_history.Count - 1];
 
@@ -109,6 +115,32 @@ internal sealed class PhoneShell
         Show(Current);
     }
 
+    /// <summary>
+    /// Takes a screen out of the history, for an app that ended: Back from it when it is the
+    /// one shown, else Back will not return to it.
+    /// </summary>
+    public void Close(Screen screen)
+    {
+        if (ReferenceEquals(screen, Current))
+        {
+            Back();
+            return;
+        }
+
+        _history.Remove(screen);
+        _navigationBar.CanGoBack = _history.Count > 1;
+    }
+
+    /// <summary>
+    /// Ends a pass of the kernel's loop: what the pass took and the app shown was not charged
+    /// is the shell's own time.
+    /// </summary>
+    /// <param name="busyTicks">How long the pass took in Stopwatch ticks, without the time the loop waited.</param>
+    public void EndPass(long busyTicks)
+    {
+        Processes.EndPass(busyTicks);
+    }
+
     /// <summary>Returns to the home screen, whatever was open.</summary>
     public void GoHome()
     {
@@ -132,8 +164,15 @@ internal sealed class PhoneShell
         pointer.Update();
         KeyboardInput.Update();
 
+        // The app shown is the one that runs: what its screen takes in a pass, here and when
+        // the frame is drawn, is its time.
+        Screen shown = Current;
+        Processes.Foreground = shown.Process;
+
         _statusBar.Update();
-        Current.Update();
+        long start = Stopwatch.GetTimestamp();
+        shown.Update();
+        Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
         _navigationBar.Update();
 
         // Keys no control of this screen read are dropped: no later frame would want them.
@@ -147,7 +186,13 @@ internal sealed class PhoneShell
             _statusBar.Time = Clock.Time(now);
         }
 
-        Current.Tick(now);
+        // A tap on a bar may have opened another screen: this one's turn is over then.
+        if (ReferenceEquals(shown, Current))
+        {
+            start = Stopwatch.GetTimestamp();
+            shown.Tick(now);
+            Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
+        }
 
         // Not a short-circuit: each call marks its container.
         bool changed = !_drawn;
@@ -169,7 +214,12 @@ internal sealed class PhoneShell
     /// <summary>Composes the bars and the screen, marks where the finger is and shows the frame.</summary>
     public void Draw()
     {
+        // Drawing the screen shown is the work of the app it belongs to; putting the frame on
+        // the panel is the shell's.
+        long start = Stopwatch.GetTimestamp();
         Gui.Windows.DrawWindows();
+        Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
+
         DrawTouch();
         _canvas.Display();
         _drawn = true;

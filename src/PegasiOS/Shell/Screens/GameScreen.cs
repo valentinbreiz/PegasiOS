@@ -18,7 +18,9 @@ namespace PegasiOS.Shell.Screens;
 /// A WASM-4 cartridge, played: the console's screen, a gamepad under it for a finger, and the
 /// same buttons on a keyboard (the arrows, X or the space bar, Z or C). The cartridge is a
 /// WebAssembly module: the first app of the phone that is not compiled into the kernel's own
-/// code. It is loaded when the screen is first opened and runs while the screen is shown.
+/// code. It is loaded when the screen is first opened and runs while the screen is shown. Once
+/// loaded it is a process, which the Task Manager lists and can end: the cartridge is then
+/// loaded again the next time the screen is opened.
 /// </summary>
 internal sealed class GameScreen : Screen
 {
@@ -48,6 +50,9 @@ internal sealed class GameScreen : Screen
 
     /// <summary>How often the frame rate is written to the log, in seconds.</summary>
     private const int LogPeriodSeconds = 10;
+
+    /// <summary>The line under the game before a cartridge is loaded.</summary>
+    private const string IdleStatus = "WASM-4";
 
     private static readonly (Key Key, Wasm4Buttons Button)[] s_keys =
     [
@@ -101,7 +106,7 @@ internal sealed class GameScreen : Screen
         _view = new GameView(0, 0, ViewScale);
         Add(_view, Alignment.Center);
 
-        _status = new Label("WASM-4", Palette.DimText, 0, 0);
+        _status = new Label(IdleStatus, Palette.DimText, 0, 0);
         Add(_status, Alignment.Center);
 
         // The directions in a cross on the left, the two action buttons on the right, X the
@@ -250,9 +255,13 @@ internal sealed class GameScreen : Screen
 
             _origin = Stopwatch.GetTimestamp();
             _framesRun = 0;
+            _framesThisSecond = 0;
             _secondStart = _origin;
             _secondsUntilLog = 1;
             SetStatus($"WASM-4 on {_engine.Name}");
+
+            Process = Shell.Processes.Start(Name, Unload, Show);
+            Shell.Processes.Foreground = Process;
         }
         catch (Exception ex)
         {
@@ -285,10 +294,45 @@ internal sealed class GameScreen : Screen
         }
     }
 
+    /// <summary>
+    /// Ends the game because another process asked: the cartridge is dropped, and the screen is
+    /// as before it was first opened.
+    /// </summary>
+    private void Unload()
+    {
+        _console = null;
+        _loadAnnounced = false;
+        Array.Clear(_keyFrames);
+        EndProcess();
+
+        _view.Blank();
+        SetStatus(IdleStatus);
+        Shell.Close(this);
+
+        Log.WriteString("[PegasiOS] cartridge ");
+        Log.WriteString(_cartridge);
+        Log.WriteString(": ended\n");
+    }
+
+    private void Show()
+    {
+        Shell.Open(this);
+    }
+
+    private void EndProcess()
+    {
+        if (Process is not null)
+        {
+            Shell.Processes.Remove(Process);
+            Process = null;
+        }
+    }
+
     /// <summary>Ends the game for good, with the reason on the screen and in the log.</summary>
     private void Stop(string what, string reason)
     {
         _stopped = true;
+        EndProcess();
 
         Log.WriteString("[PegasiOS] cartridge ");
         Log.WriteString(_cartridge);
