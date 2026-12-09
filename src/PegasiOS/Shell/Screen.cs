@@ -55,6 +55,11 @@ internal abstract class Screen : Container
     {
     }
 
+    /// <summary>Called when the screen becomes the one shown, before its first pass.</summary>
+    public virtual void Shown()
+    {
+    }
+
     /// <summary>Adds the screen's title, in large letters, at the top.</summary>
     protected void AddTitle(string title)
     {
@@ -76,6 +81,28 @@ internal abstract class Screen : Container
             HorizontalAlignment = alignment,
             Margin = new Thickness(0, topMargin, 0, 0)
         });
+    }
+
+    /// <summary>
+    /// Adds an element of a layout under the ones already on the screen. Its controls are made
+    /// children of the screen with AddChild.
+    /// </summary>
+    protected void AddNode(LayoutNode node)
+    {
+        _stack.Children.Add(node);
+    }
+
+    /// <summary>Takes every control off the screen and frees it, for a screen that builds itself again.</summary>
+    protected void RemoveControls()
+    {
+        for (int i = 0; i < Children.Count; i++)
+        {
+            Children[i].Dispose();
+        }
+
+        Children.Clear();
+        _stack.Children.Clear();
+        MarkDirty();
     }
 
     /// <summary>Places the controls added so far. A screen calls it once it has added them all.</summary>

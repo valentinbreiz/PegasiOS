@@ -1,0 +1,261 @@
+// This code is licensed under the BSD 3-Clause license (see LICENSE for details)
+
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using Aura.UI;
+using Aura.UI.Components;
+using Aura.UI.Layout;
+using Aura.UI.Parser;
+using PegasiOS.Shell.Controls;
+
+namespace PegasiOS.Shell.Layout;
+
+/// <summary>
+/// Builds the controls of a layout file. The elements it knows:
+/// <list type="bullet">
+/// <item>Screen, the root: title. Its elements are stacked top to bottom.</item>
+/// <item>Label: id, text, color ("text", the default, or "dim").</item>
+/// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal Stack.</item>
+/// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).</item>
+/// <item>ListBox: id, rows (how many it shows, 4 by default), onChange (a tap selected another row).</item>
+/// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
+/// </list>
+/// An element or an attribute it does not know is an error that names it, as a mistyped one would be.
+/// </summary>
+internal static class LayoutLoader
+{
+    private const int ButtonHeight = 88;
+    private const int ButtonPadding = 24;
+    private const int DefaultSpacing = 24;
+    private const int DefaultListRows = 4;
+
+    /// <summary>Builds the elements of the root element, into the layout.</summary>
+    /// <exception cref="InvalidDataException">The file is wrong.</exception>
+    public static void BuildScreen(NanoXMLNode screen, AppLayout layout)
+    {
+        CheckAttributes(screen, layout, "title");
+        layout.Title = Attribute(screen, "title") ?? throw layout.Error("<Screen> has no title.");
+
+        foreach (NanoXMLNode element in screen.SubNodes)
+        {
+            layout.Nodes.Add(element.Name == "Stack" ? BuildStack(element, layout) : BuildControl(element, layout, false));
+        }
+    }
+
+    private static StackNode BuildStack(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "orientation", "spacing");
+
+        string orientation = Attribute(element, "orientation") ?? "vertical";
+        if (orientation != "vertical" && orientation != "horizontal")
+        {
+            throw layout.Error($"orientation=\"{orientation}\" is neither vertical nor horizontal.");
+        }
+
+        bool horizontal = orientation == "horizontal";
+        StackNode stack = new()
+        {
+            Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical,
+            Spacing = Number(element, "spacing", DefaultSpacing, layout),
+            HorizontalAlignment = Alignment.Stretch
+        };
+
+        foreach (NanoXMLNode child in element.SubNodes)
+        {
+            if (child.Name != "Label" && child.Name != "Button")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Stack>: a Stack holds Labels and Buttons.");
+            }
+
+            stack.Children.Add(BuildControl(child, layout, horizontal));
+        }
+
+        return stack;
+    }
+
+    /// <param name="shares">True in a horizontal Stack, whose width the element shares with the others.</param>
+    private static LayoutNode BuildControl(NanoXMLNode element, AppLayout layout, bool shares)
+    {
+        switch (element.Name)
+        {
+            case "Label":
+                return BuildLabel(element, layout);
+            case "Button":
+                return BuildButton(element, layout, shares);
+            case "Card":
+                return BuildCard(element, layout);
+            case "ListBox":
+                return BuildList(element, layout);
+            default:
+                throw layout.Error($"unknown element <{element.Name}>.");
+        }
+    }
+
+    private static ControlNode BuildLabel(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "text", "color");
+
+        Label label = new(Attribute(element, "text") ?? string.Empty, TextColor(element, layout), 0, 0);
+        ControlNode node = layout.AddControl(label);
+        node.HorizontalAlignment = Alignment.Start;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new LabelElement(id, label));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildButton(NanoXMLNode element, AppLayout layout, bool shares)
+    {
+        CheckAttributes(element, layout, "id", "text", "onClick");
+
+        string text = Attribute(element, "text") ?? string.Empty;
+        int width = Gui.Font.MeasureString(text) + (ButtonPadding * 2);
+        TouchButton button = new(text, 0, 0, width, ButtonHeight)
+        {
+            Click = layout.Handler(Attribute(element, "onClick"))
+        };
+
+        ControlNode node = layout.AddControl(button);
+        if (shares)
+        {
+            node.Width = LayoutNode.Star;
+        }
+        else
+        {
+            node.HorizontalAlignment = Alignment.Stretch;
+        }
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new ButtonElement(id, button));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildCard(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout);
+
+        List<ListRow> rows = [];
+        foreach (NanoXMLNode child in element.SubNodes)
+        {
+            if (child.Name != "Row")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Card>: a Card holds Rows.");
+            }
+
+            CheckAttributes(child, layout, "id", "label", "text");
+            string label = Attribute(child, "label") ?? throw layout.Error("<Row> has no label.");
+            ListRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
+            layout.AddPlacedControl(row);
+            rows.Add(row);
+
+            string? id = Attribute(child, "id");
+            if (id is not null)
+            {
+                layout.Register(new RowElement(id, row));
+            }
+        }
+
+        // The rows are the card's children, which places them: the layout owns them only until
+        // the card does.
+        Card card = Card.OfRows(layout.ContentWidth, rows.ToArray());
+        foreach (ListRow row in rows)
+        {
+            layout.Controls.Remove(row);
+        }
+
+        ControlNode node = layout.AddControl(card);
+        node.HorizontalAlignment = Alignment.Stretch;
+        return node;
+    }
+
+    private static ControlNode BuildList(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "rows", "onChange");
+
+        int rows = Number(element, "rows", DefaultListRows, layout);
+        if (rows < 1)
+        {
+            throw layout.Error($"rows=\"{rows}\": a ListBox shows one row at least.");
+        }
+
+        TouchList list = new(0, 0, layout.ContentWidth, rows)
+        {
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        ControlNode node = layout.AddControl(list);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new ListElement(id, list));
+        }
+
+        return node;
+    }
+
+    /// <summary>A label's color: one of the shell's two text colors, by name.</summary>
+    private static Color TextColor(NanoXMLNode element, AppLayout layout)
+    {
+        string color = Attribute(element, "color") ?? "text";
+        switch (color)
+        {
+            case "text":
+                return Palette.Text;
+            case "dim":
+                return Palette.DimText;
+            default:
+                throw layout.Error($"color=\"{color}\" is neither text nor dim.");
+        }
+    }
+
+    /// <summary>The value of an attribute, null when the element does not have it.</summary>
+    private static string? Attribute(NanoXMLNode element, string name)
+    {
+        return element.GetAttribute(name)?.Value;
+    }
+
+    private static int Number(NanoXMLNode element, string name, int byDefault, AppLayout layout)
+    {
+        string? value = Attribute(element, name);
+        if (value is null)
+        {
+            return byDefault;
+        }
+
+        if (!int.TryParse(value, out int number) || number < 0)
+        {
+            throw layout.Error($"{name}=\"{value}\" is not a number.");
+        }
+
+        return number;
+    }
+
+    /// <summary>Refuses an attribute the element does not have.</summary>
+    private static void CheckAttributes(NanoXMLNode element, AppLayout layout, params string[] known)
+    {
+        foreach (NanoXMLAttribute attribute in element.Attributes)
+        {
+            bool found = false;
+            for (int i = 0; i < known.Length; i++)
+            {
+                found |= known[i] == attribute.Name;
+            }
+
+            if (!found)
+            {
+                throw layout.Error($"<{element.Name}> has no attribute '{attribute.Name}'.");
+            }
+        }
+    }
+}

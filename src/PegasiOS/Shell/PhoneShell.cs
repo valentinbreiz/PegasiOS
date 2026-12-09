@@ -26,6 +26,9 @@ internal sealed class PhoneShell
     private const int RingThickness = 3;
     private const int PressedRingThickness = 8;
 
+    /// <summary>The folders under Resources/ of the apps that come as packages, in the order of their tiles.</summary>
+    private static readonly string[] s_packages = ["Apps/TaskManager"];
+
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
     private readonly NavigationBar _navigationBar;
@@ -68,18 +71,29 @@ internal sealed class PhoneShell
         };
         Gui.BottomInset = NavigationBar.BarHeight;
 
-        Screen[] apps =
+        List<Screen> apps =
         [
             new AboutScreen(this, facts),
             new ControlsScreen(this),
             new GameScreen(this, "Inw4ders", "Cosmic Inw4ders", "Carts/cosmic-inw4ders.wasm", "A WASM-4 game by Pierro")
         ];
+
+        // The apps that come as packages. One whose manifest cannot be read gets no tile.
+        foreach (string package in s_packages)
+        {
+            AppScreen? app = AppScreen.Create(this, package);
+            if (app is not null)
+            {
+                apps.Add(app);
+            }
+        }
+
         foreach (Screen app in apps)
         {
             app.Visible = false;
         }
 
-        _history.Add(new HomeScreen(this, apps));
+        _history.Add(new HomeScreen(this, apps.ToArray()));
         _navigationBar.CanGoBack = false;
 
         KeyboardInput.Filter = OnKey;
@@ -227,6 +241,7 @@ internal sealed class PhoneShell
 
     private void Show(Screen screen)
     {
+        screen.Shown();
         screen.Visible = true;
         screen.MarkDirty();
         _navigationBar.CanGoBack = _history.Count > 1;
