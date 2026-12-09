@@ -21,7 +21,7 @@ internal sealed class WacsEngine : IWasmEngine
 
     public string Name => "WACS";
 
-    public IWasmInstance Instantiate(byte[] module, WasmImports imports)
+    public IWasmInstance Instantiate(byte[] module, params WasmImports[] imports)
     {
         try
         {
@@ -33,17 +33,32 @@ internal sealed class WacsEngine : IWasmEngine
             };
             runtime.ExecContext.Attributes.UseSwitchSuperInstructions = true;
 
+            // The memory first: every function of the host is handed it, whichever interface
+            // the function belongs to.
             MemoryInstance? memory = null;
-            if (imports.MemoryName is not null)
+            foreach (WasmImports group in imports)
             {
-                uint pages = (uint)imports.MemoryPages;
-                memory = runtime.BindHostMemory((imports.Module, imports.MemoryName), new MemoryType(pages, pages));
-                imports.PrepareMemory?.Invoke(memory.Data);
+                if (group.MemoryName is null)
+                {
+                    continue;
+                }
+
+                if (memory is not null)
+                {
+                    throw new WasmException("Two of the host's interfaces give the module a memory.");
+                }
+
+                uint pages = (uint)group.MemoryPages;
+                memory = runtime.BindHostMemory((group.Module, group.MemoryName), new MemoryType(pages, pages));
+                group.PrepareMemory?.Invoke(memory.Data);
             }
 
-            foreach (WasmImportedFunction function in imports.Functions)
+            foreach (WasmImports group in imports)
             {
-                runtime.BindHostFunction((imports.Module, function.Name), new WacsHostFunction(imports.Module, function, memory));
+                foreach (WasmImportedFunction function in group.Functions)
+                {
+                    runtime.BindHostFunction((group.Module, function.Name), new WacsHostFunction(group.Module, function, memory));
+                }
             }
 
             using MemoryStream stream = new(module);

@@ -17,9 +17,12 @@ internal interface IWasmEngine
     /// function, if it has one.
     /// </summary>
     /// <param name="module">The bytes of the .wasm file.</param>
-    /// <param name="imports">Everything the module is allowed to reach outside itself.</param>
+    /// <param name="imports">
+    /// Everything the module is allowed to reach outside itself, one entry for each module name
+    /// it imports from. At most one of them gives a memory.
+    /// </param>
     /// <exception cref="WasmException">
     /// The module is not valid, asks for an import the host does not give, or trapped in its start function.
     /// </exception>
-    IWasmInstance Instantiate(byte[] module, WasmImports imports);
+    IWasmInstance Instantiate(byte[] module, params WasmImports[] imports);
 }
