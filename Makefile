@@ -4,13 +4,14 @@
 #   make run                build, then boot it in a QEMU window
 #   make shot               build, boot headless and save the screen to out/home.png
 #   make skin               draw the shell's skin again, after a change to scripts/make-skin.py
+#   make apps               build the apps' packages again, after a change under apps/
 #   make clean              remove build outputs
 #
 # CONFIG=Release builds the release configuration.
 
 CONFIG ?= Debug
 
-.PHONY: build run shot skin clean
+.PHONY: build run shot skin apps clean
 
 build:
 	scripts/build.sh $(CONFIG)
@@ -23,6 +24,9 @@ shot: build
 
 skin:
 	python3 -I scripts/make-skin.py
+
+apps:
+	scripts/build-apps.sh
 
 clean:
 	rm -rf output-arm64 out bin obj src/*/bin src/*/obj
