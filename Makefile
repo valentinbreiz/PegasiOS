@@ -29,4 +29,4 @@ apps:
 	scripts/build-apps.sh
 
 clean:
-	rm -rf output-arm64 out bin obj src/*/bin src/*/obj
+	rm -rf output-arm64 out bin obj src/*/bin src/*/obj apps/*/bin apps/*/obj

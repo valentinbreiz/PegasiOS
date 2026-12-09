@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fetches ILC, the compiler that turns an app's assemblies into WebAssembly: restored by
+    scripts/build-apps.sh, which says which one (IlcHost, IlcVersion) and from which feed.
+    Nothing is built from this project.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="runtime.$(IlcHost).Microsoft.DotNet.ILCompiler.LLVM" Version="[$(IlcVersion)]" />
+  </ItemGroup>
+
+</Project>

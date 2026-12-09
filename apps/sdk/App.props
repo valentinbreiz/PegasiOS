@@ -1,0 +1,18 @@
+<Project>
+
+  <!--
+    What an app's project imports: it is compiled against PegasiOS.Sdk and nothing else, and
+    without unsafe code. scripts/build-apps.sh turns what this builds into main.wasm.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <Import Project="NoRuntime.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)PegasiOS.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What an app is compiled against, in place of .NET's own libraries: the few types the
+    compilers need to exist (Core/) and what PegasiOS gives an app (the files beside this
+    one). It is the only assembly of an app that may hold unsafe code.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PegasiOS.Sdk</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <Import Project="NoRuntime.props" />
+
+</Project>
