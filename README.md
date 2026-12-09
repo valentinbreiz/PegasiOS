@@ -114,6 +114,8 @@ The module reaches nothing but the functions it imports, and it can import only 
 
 A module that imports from an interface its manifest does not name is not loaded. A call the system cannot make sense of (an address outside the app's memory, an element the app never found) stops the app, with the reason on its screen and in the log, and the shell goes on. Opening the app again starts it again.
 
+A module is validated before any of its code runs: the check that its code stays on its own stack and within the functions and the memory the module declares, which the rest stands on. It is also most of the time a module takes to load, so it is done once, where the kernel is built. The build validates every `.wasm` file it embeds, with the kernel's own engine (`src/PegasiOS.WasmValidator`), and stops on one that is not valid. The kernel loads those files without validating them again. A module that did not come through the build is validated when it is loaded, and the imports of every module are matched each time it is loaded.
+
 Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge of the game is a process too.
 
 The first app is the Task Manager, behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 500 lines of C#, which make a module of 15 KB.
@@ -129,9 +131,9 @@ What it means for the code:
 - There is no heap, so no `new` of a class, no string to build, no array and no exception. A table is a struct marked `[InlineArray]` in a static field, a buffer is a `stackalloc`, and both are read and written as spans.
 - An app's project compiles with unsafe code off. An index outside a span, a division by zero or a stack that is full stops the app with the reason in the log, as a call the system refuses does.
 
-`make apps` compiles each app and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
+`make apps` compiles each app, validates its module and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
 
-`make apps` needs clang and wasm-ld, 18 or later, on Linux. The compiler's WebAssembly back end is experimental: it is developed in [dotnet/runtimelab](https://github.com/dotnet/runtimelab/tree/feature/NativeAOT-LLVM), and the script fetches it from that project's feed the first time. The kernel's own build runs none of this: the built packages are in the repository, so commit them with the change that built them.
+`make apps` needs clang and wasm-ld, 18 or later, on Linux. The compiler's WebAssembly back end is experimental: it is developed in [dotnet/runtimelab](https://github.com/dotnet/runtimelab/tree/feature/NativeAOT-LLVM), and the script fetches it from that project's feed the first time. The kernel's own build compiles no app: the built packages are in the repository, so commit them with the change that built them.
 
 A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and the phone's controls:
 
