@@ -19,7 +19,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a screen behind each tile of the home screen. Home has the clock and the tiles over a wallpaper, About lists the hardware the kernel found, Controls has a switch, a slider and a button that work, and the last two are apps.
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - It runs a WebAssembly module: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a game for the [WASM-4](https://wasm4.org) console, plays from its tile on the home screen. See [The first app](#the-first-app).
-- It runs apps that come as packages: a layout the system draws, and code in WebAssembly that reaches only the interfaces of the system its manifest names. The first one is a Task Manager, which lists what the phone runs and ends an app. See [Apps](#apps).
+- It runs apps that come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The first one is a Task Manager, which lists what the phone runs and ends an app. See [Apps](#apps).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
@@ -116,13 +116,22 @@ A module that imports from an interface its manifest does not name is not loaded
 
 Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge of the game is a process too.
 
-The first app is the Task Manager, behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is `apps/TaskManager/main.c`, about 400 lines of C with no C library.
+The first app is the Task Manager, behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 500 lines of C#, which make a module of 15 KB.
 
 ### Writing an app
 
-`apps/<Name>/` holds an app's sources: its `package.xml`, its layout and its code in C. `apps/sdk/pegasi.h` declares what the system gives, interface by interface, and says how a text and an element cross the border. `make apps` compiles each app and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
+`apps/<Name>/` holds an app's sources: its `package.xml`, its layout and its code in C#. The code is compiled ahead of time by .NET's Native AOT compiler, and the module holds no .NET runtime: in place of .NET's libraries, an app has `apps/sdk`, which is everything its code can name. That is what the system gives, a class for each interface (`App` and `Element`, `Phone`, `Memory`, `Processes`), spans, and a `TextBuilder` to write a text with.
 
-`make apps` needs clang and wasm-ld; it was written with LLVM 18. The kernel's own build runs neither: the built packages are in the repository, so commit them with the change that built them.
+What it means for the code:
+
+- A function the system calls is a static method marked `[UnmanagedCallersOnly(EntryPoint = "endTask")]`.
+- A text is UTF-8: a `"..."u8` literal, or what a `TextBuilder` wrote.
+- There is no heap, so no `new` of a class, no string to build, no array and no exception. A table is a struct marked `[InlineArray]` in a static field, a buffer is a `stackalloc`, and both are read and written as spans.
+- An app's project compiles with unsafe code off. An index outside a span, a division by zero or a stack that is full stops the app with the reason in the log, as a call the system refuses does.
+
+`make apps` compiles each app and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
+
+`make apps` needs clang and wasm-ld, 18 or later, on Linux. The compiler's WebAssembly back end is experimental: it is developed in [dotnet/runtimelab](https://github.com/dotnet/runtimelab/tree/feature/NativeAOT-LLVM), and the script fetches it from that project's feed the first time. The kernel's own build runs none of this: the built packages are in the repository, so commit them with the change that built them.
 
 A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and the phone's controls:
 
@@ -145,7 +154,7 @@ Not there yet: a list that scrolls, text typed into an app, packages installed w
 | Path | What it holds |
 |---|---|
 | `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the wallpaper, the shell's skin, the cartridge and the built packages under `Resources/` |
-| `apps/` | the sources of the apps that come as packages, and `sdk/pegasi.h`, what the system gives their code |
+| `apps/` | the sources of the apps that come as packages, and `sdk/`, the library their code is compiled against |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |
 | `global.json` | the Cosmos version everything builds against |
