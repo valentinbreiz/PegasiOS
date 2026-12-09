@@ -7,11 +7,26 @@
     <CosmosKernelClass>PegasiOS.Kernel</CosmosKernelClass>
     <!-- The PinePhone is an ARM64 device: a bare `dotnet build` targets it; an explicit -r still wins. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-arm64</RuntimeIdentifier>
+    <!-- A kernel is published trimmed, not through PublishAot, so the defaults of an application
+         with a JIT stay in place. WACS validates a module with FluentValidation, which compiles
+         expression trees: with those defaults System.Linq.Expressions builds its delegates from
+         generic thunks the kernel image holds no code for, and loading a module throws. These
+         are the two values a NativeAOT publish sets. -->
+    <DynamicCodeSupport>false</DynamicCodeSupport>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Linq.Expressions.CanEmitObjectArrayDelegate" Value="false" Trim="true" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Cosmos.Kernel" Version="$(PegasiCosmosVersion)" />
     <PackageReference Include="Cosmos.Kernel.System" Version="$(PegasiCosmosVersion)" />
+  </ItemGroup>
+
+  <!-- The WebAssembly interpreter the apps run in (src/PegasiOS/Wasm): pure C#, from nuget.org. -->
+  <ItemGroup>
+    <PackageReference Include="WACS" Version="0.16.14" />
   </ItemGroup>
 
   <!-- Every file under Resources/ (the wallpaper, the shell's skin) is embedded as
