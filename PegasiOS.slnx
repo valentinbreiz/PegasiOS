@@ -5,5 +5,6 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/PegasiOS/PegasiOS.csproj" />
+    <Project Path="src/PegasiOS.WasmValidator/PegasiOS.WasmValidator.csproj" />
   </Folder>
 </Solution>

@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Aura.UI.Parser;
+using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps;
 
@@ -99,11 +100,11 @@ internal sealed class AppPackage
             interfaces);
     }
 
-    /// <summary>The bytes of the app's module.</summary>
+    /// <summary>The app's module, validated already when the build did it (EmbeddedFiles.ReadModule).</summary>
     /// <exception cref="FileNotFoundException">The package does not hold the file its manifest names.</exception>
-    public byte[] ReadModule()
+    public WasmModule ReadModule()
     {
-        return EmbeddedFiles.ReadBytes($"{Folder}/{Main}");
+        return EmbeddedFiles.ReadModule($"{Folder}/{Main}");
     }
 
     /// <summary>The text of the app's layout file.</summary>

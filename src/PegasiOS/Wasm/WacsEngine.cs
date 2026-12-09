@@ -21,17 +21,26 @@ internal sealed class WacsEngine : IWasmEngine
 
     public string Name => "WACS";
 
-    public IWasmInstance Instantiate(byte[] module, params WasmImports[] imports)
+    public void Validate(byte[] module)
     {
         try
         {
-            // Both modes are set before the module is instantiated, which is when WACS compiles
-            // its functions for the switch interpreter.
-            WasmRuntime runtime = new()
-            {
-                UseSwitchRuntime = true
-            };
-            runtime.ExecContext.Attributes.UseSwitchSuperInstructions = true;
+            // The call WACS makes itself where it instantiates a module, with the settings of
+            // a runtime made as Instantiate makes its own: they are part of what is checked.
+            Decode(module).ValidateAndThrow(CreateRuntime().ExecContext.Attributes);
+        }
+        catch (Exception ex)
+        {
+            // A malformed file and a failed validation each come with a type of their own.
+            throw new WasmException($"The module is not valid: {ex.Message}", ex);
+        }
+    }
+
+    public IWasmInstance Instantiate(WasmModule module, params WasmImports[] imports)
+    {
+        try
+        {
+            WasmRuntime runtime = CreateRuntime();
 
             // The memory first: every function of the host is handed it, whichever interface
             // the function belongs to.
@@ -61,8 +70,13 @@ internal sealed class WacsEngine : IWasmEngine
                 }
             }
 
-            using MemoryStream stream = new(module);
-            ModuleInstance instance = runtime.InstantiateModule(BinaryModuleParser.ParseWasm(stream));
+            // Validation is the one step left out for a module validated already. Its imports
+            // are matched against what was bound above either way.
+            RuntimeOptions options = new()
+            {
+                SkipModuleValidation = module.Validated
+            };
+            ModuleInstance instance = runtime.InstantiateModule(Decode(module.Bytes), options);
             runtime.RegisterModule(ModuleName, instance);
             return new WacsInstance(runtime, ModuleName, memory);
         }
@@ -72,5 +86,24 @@ internal sealed class WacsEngine : IWasmEngine
             // function each come with a type of their own.
             throw new WasmException($"The module could not be loaded: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>A runtime in the mode modules are validated for and run in.</summary>
+    private static WasmRuntime CreateRuntime()
+    {
+        // Both modes are set before a module is instantiated, which is when WACS compiles its
+        // functions for the switch interpreter.
+        WasmRuntime runtime = new()
+        {
+            UseSwitchRuntime = true
+        };
+        runtime.ExecContext.Attributes.UseSwitchSuperInstructions = true;
+        return runtime;
+    }
+
+    private static Module Decode(byte[] module)
+    {
+        using MemoryStream stream = new(module);
+        return BinaryModuleParser.ParseWasm(stream);
     }
 }

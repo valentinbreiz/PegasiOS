@@ -13,10 +13,20 @@ internal interface IWasmEngine
     string Name { get; }
 
     /// <summary>
-    /// Decodes and validates a module, links it to the host's imports and runs its start
-    /// function, if it has one.
+    /// Decodes a module and validates it, without linking it or running any of its code. It is
+    /// the check <see cref="Instantiate"/> makes of a module that was not validated, on its
+    /// own: the build runs it on the modules of the kernel's image.
     /// </summary>
     /// <param name="module">The bytes of the .wasm file.</param>
+    /// <exception cref="WasmException">The module is not valid.</exception>
+    void Validate(byte[] module);
+
+    /// <summary>
+    /// Decodes a module, validates it unless that was done already, links it to the host's
+    /// imports and runs its start function, if it has one. Whether it was validated or not, a
+    /// module is linked each time: an import the host does not give stops it here.
+    /// </summary>
+    /// <param name="module">The .wasm file, and whether it was validated already.</param>
     /// <param name="imports">
     /// Everything the module is allowed to reach outside itself, one entry for each module name
     /// it imports from. At most one of them gives a memory.
@@ -24,5 +34,5 @@ internal interface IWasmEngine
     /// <exception cref="WasmException">
     /// The module is not valid, asks for an import the host does not give, or trapped in its start function.
     /// </exception>
-    IWasmInstance Instantiate(byte[] module, params WasmImports[] imports);
+    IWasmInstance Instantiate(WasmModule module, params WasmImports[] imports);
 }

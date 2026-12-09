@@ -26,8 +26,29 @@
 
   <!-- The WebAssembly interpreter the apps run in (src/PegasiOS/Wasm): pure C#, from nuget.org. -->
   <ItemGroup>
-    <PackageReference Include="WACS" Version="0.16.14" />
+    <PackageReference Include="WACS" Version="$(PegasiWacsVersion)" />
   </ItemGroup>
+
+  <!-- Every embedded file named *.wasm is validated here, on the machine that builds, by the
+       kernel's own engine (src/PegasiOS.WasmValidator compiles src/PegasiOS/Wasm for it). A
+       module that is not valid stops the build. So the kernel loads such a file without
+       validating it again (EmbeddedFiles.ReadModule): validating is most of the time a module
+       takes to load, and its result is the same every time. It runs on every build, whatever
+       starts it, and is never skipped as up to date: an image never holds a file of that name
+       that was not checked. -->
+  <PropertyGroup>
+    <WasmValidatorProject>$(MSBuildThisFileDirectory)../PegasiOS.WasmValidator/PegasiOS.WasmValidator.csproj</WasmValidatorProject>
+    <!-- The dotnet that runs this build, when it says which one it is. -->
+    <WasmValidatorHost Condition="'$(DOTNET_HOST_PATH)' != ''">&quot;$(DOTNET_HOST_PATH)&quot;</WasmValidatorHost>
+    <WasmValidatorHost Condition="'$(WasmValidatorHost)' == ''">dotnet</WasmValidatorHost>
+  </PropertyGroup>
+  <Target Name="ValidateWasmModules" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <!-- Taken from what is embedded, so that no file gets into the image around the check. -->
+    <ItemGroup>
+      <WasmModuleFile Include="@(EmbeddedResource)" Condition="'%(Extension)' == '.wasm'" />
+    </ItemGroup>
+    <Exec Condition="'@(WasmModuleFile)' != ''" Command="$(WasmValidatorHost) run --project &quot;$(WasmValidatorProject)&quot; --configuration Release -- @(WasmModuleFile->'&quot;%(Identity)&quot;', ' ')" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+  </Target>
 
   <!-- Every file under Resources/ (the wallpaper, the shell's skin) is embedded as
        "PegasiOS/<path under Resources, '/'-separated>", the name EmbeddedFiles reads it under. -->

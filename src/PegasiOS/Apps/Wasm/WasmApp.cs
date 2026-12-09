@@ -53,14 +53,14 @@ internal sealed class WasmApp
     public bool IsCalling { get; private set; }
 
     /// <param name="engine">What runs the module.</param>
-    /// <param name="module">The bytes of the app's .wasm file.</param>
+    /// <param name="module">The app's .wasm file.</param>
     /// <param name="view">The app's layout.</param>
     /// <param name="interfaces">The interfaces of the system the app was granted.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
     /// <exception cref="WasmException">
     /// The module is not valid, or imports a function no interface it was granted has.
     /// </exception>
-    public WasmApp(IWasmEngine engine, byte[] module, IAppView view, IReadOnlyList<WasmImports> interfaces, Action<string> log)
+    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<WasmImports> interfaces, Action<string> log)
     {
         _view = view;
         _log = log;

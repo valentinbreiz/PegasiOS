@@ -8,13 +8,16 @@
 #   scripts/build-apps.sh <folder> <output>    the apps of another folder, into another one
 #
 # An app's code is C#, compiled ahead of time with no .NET runtime in the module: it is
-# compiled against apps/sdk and nothing else. In four steps:
+# compiled against apps/sdk and nothing else. In five steps:
 #   1. dotnet build: the app and the SDK, an assembly each.
 #   2. ILC, .NET's Native AOT compiler, with its LLVM back end: the two assemblies to LLVM
 #      bitcode. That back end is experimental (dotnet/runtimelab) and comes from the feed
 #      that project publishes to, at the version below; it is fetched the first time.
 #   3. wasm-ld -r: the bitcode and apps/sdk/runtime.c compiled as one program, to one object.
 #   4. wasm-ld: the module, with the two objects ILC wrote itself.
+#   5. src/PegasiOS.WasmValidator: the kernel's engine validates the module. The kernel's
+#      build does it again for every module it embeds, and the kernel does not when it loads
+#      one: a module that is not valid stops here, not on the phone.
 #
 # Needs the .NET SDK, clang and wasm-ld, 18 or later (the bitcode is LLVM 18's), on Linux,
 # x64 or arm64.
@@ -22,6 +25,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="$ROOT/apps/sdk"
+VALIDATOR="$ROOT/src/PegasiOS.WasmValidator"
 APPS="${1:-$ROOT/apps}"
 OUTPUT="${2:-$ROOT/src/PegasiOS/Resources/Apps}"
 
@@ -94,7 +98,7 @@ for manifest in "$APPS"/*/package.xml; do
     # 4. The module.
     if ! wasm-ld --no-entry --import-memory=app,memory --initial-memory=$MEMORY --max-memory=$MEMORY \
         -z stack-size=$STACK --stack-first --strip-all "${exports[@]}" \
-        -o "$target/main.wasm" "$work"/*.o 2> "$work/link.log"; then
+        -o "$work/main.wasm" "$work"/*.o 2> "$work/link.log"; then
         cat "$work/link.log" >&2
         if grep -q 'undefined symbol: RhpNew' "$work/link.log"; then
             echo "$name: the code makes an object or an array, and an app has no heap to make one in." >&2
@@ -106,8 +110,13 @@ for manifest in "$APPS"/*/package.xml; do
         exit 1
     fi
 
-    # The linker marks what it writes as a program to run: here it is a file like the others.
-    chmod 644 "$target/main.wasm"
+    # 5. Valid, for the engine that will run it. The validator says so, or why not, and a
+    # module that is not valid does not get into the package.
+    dotnet run --project "$VALIDATOR" --configuration Release -- "$work/main.wasm"
+
+    # The linker marks what it writes as a program to run: in a package it is a file like
+    # the others.
+    install -m 644 "$work/main.wasm" "$target/main.wasm"
     cp "$source"/*.xml "$target/"
     echo "$name: main.wasm $(stat -c %s "$target/main.wasm") bytes, $(ls "$target" | tr '\n' ' ')"
 done

@@ -54,12 +54,12 @@ internal sealed class Wasm4Console
 
     /// <summary>Loads a cartridge. Its first frame runs with the first <see cref="RunFrame"/>.</summary>
     /// <param name="engine">The WebAssembly engine the cartridge runs in.</param>
-    /// <param name="cartridge">The bytes of the cartridge's .wasm file.</param>
+    /// <param name="cartridge">The cartridge's .wasm file.</param>
     /// <param name="trace">Receives each line the cartridge traces, from its loading on. Null drops them.</param>
     /// <exception cref="WasmException">
     /// The cartridge is not a valid module, imports something the console does not have, or trapped while it was loaded.
     /// </exception>
-    public Wasm4Console(IWasmEngine engine, byte[] cartridge, Action<string>? trace = null)
+    public Wasm4Console(IWasmEngine engine, WasmModule cartridge, Action<string>? trace = null)
     {
         _trace = trace;
 

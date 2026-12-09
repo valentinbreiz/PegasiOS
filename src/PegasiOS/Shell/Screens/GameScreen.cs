@@ -67,7 +67,7 @@ internal sealed class GameScreen : Screen
     ];
 
     private readonly string _cartridge;
-    private readonly IWasmEngine _engine = new WacsEngine();
+    private readonly IWasmEngine _engine = WasmEngines.Create();
     private readonly GameView _view;
     private readonly Label _status;
     private readonly PadButton _left;
@@ -237,7 +237,7 @@ internal sealed class GameScreen : Screen
     {
         try
         {
-            byte[] cartridge = EmbeddedFiles.ReadBytes(_cartridge);
+            WasmModule cartridge = EmbeddedFiles.ReadModule(_cartridge);
 
             long start = Stopwatch.GetTimestamp();
             _console = new Wasm4Console(_engine, cartridge, LogTrace);
@@ -246,7 +246,7 @@ internal sealed class GameScreen : Screen
             Log.WriteString("[PegasiOS] cartridge ");
             Log.WriteString(_cartridge);
             Log.WriteString(": ");
-            Log.WriteNumber(cartridge.Length);
+            Log.WriteNumber(cartridge.Bytes.Length);
             Log.WriteString(" bytes, loaded by ");
             Log.WriteString(_engine.Name);
             Log.WriteString(" in ");

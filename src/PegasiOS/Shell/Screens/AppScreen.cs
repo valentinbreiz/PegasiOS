@@ -33,7 +33,7 @@ internal sealed class AppScreen : Screen
     private const int NoticeLines = 4;
 
     private readonly AppPackage _package;
-    private readonly IWasmEngine _engine = new WacsEngine();
+    private readonly IWasmEngine _engine = WasmEngines.Create();
 
     private AppLayout? _layout;
     private WasmApp? _app;
@@ -146,7 +146,7 @@ internal sealed class AppScreen : Screen
                 interfaces.Add(AppInterfaces.Create(name, Shell.Processes));
             }
 
-            byte[] module = _package.ReadModule();
+            WasmModule module = _package.ReadModule();
             long start = Stopwatch.GetTimestamp();
             WasmApp app = new(_engine, module, layout, interfaces, WriteLine);
             long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
@@ -174,7 +174,7 @@ internal sealed class AppScreen : Screen
             Log.WriteString("[PegasiOS] app ");
             Log.WriteString(_package.Name);
             Log.WriteString(": ");
-            Log.WriteNumber(module.Length);
+            Log.WriteNumber(module.Bytes.Length);
             Log.WriteString(" bytes, loaded by ");
             Log.WriteString(_engine.Name);
             Log.WriteString(" in ");
