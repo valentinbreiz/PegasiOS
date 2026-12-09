@@ -27,7 +27,9 @@ import time
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PANIC_MARKERS = ("KERNEL PANIC", "Unhandled exception", "PANIC:")
+# A fault the CPU raises (a bad address in kernel code) is reported in words of its own, with
+# no "panic" in them: "CPU EXCEPTION: ..." then "System halted.".
+PANIC_MARKERS = ("KERNEL PANIC", "Unhandled exception", "PANIC:", "CPU EXCEPTION", "System halted")
 
 
 class Qmp:
