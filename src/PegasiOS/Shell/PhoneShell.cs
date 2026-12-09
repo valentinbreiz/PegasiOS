@@ -62,7 +62,12 @@ internal sealed class PhoneShell
         };
         Gui.BottomInset = NavigationBar.BarHeight;
 
-        Screen[] apps = [new AboutScreen(this, facts), new ControlsScreen(this)];
+        Screen[] apps =
+        [
+            new AboutScreen(this, facts),
+            new ControlsScreen(this),
+            new GameScreen(this, "Inw4ders", "Cosmic Inw4ders", "Carts/cosmic-inw4ders.wasm", "A WASM-4 game by Pierro")
+        ];
         foreach (Screen app in apps)
         {
             app.Visible = false;
