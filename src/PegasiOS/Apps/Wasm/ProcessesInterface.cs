@@ -17,63 +17,65 @@ internal static class ProcessesInterface
 {
     public const string Name = "processes";
 
-    /// <summary>In the flags of a process: it is an app, which has a screen and can be ended.</summary>
-    private const int AppFlag = 1;
-
-    /// <summary>In the flags of a process: it runs now. An app without it waits where it was.</summary>
-    private const int RunningFlag = 2;
+    // A process as the world's record lays it in the app's memory: id, name (an address and a
+    // length), app, running, cpu-time.
+    private const int RecordSize = 20;
+    private const int RecordAlignment = 4;
+    private const int IdOffset = 0;
+    private const int NameOffset = 4;
+    private const int AppOffset = 12;
+    private const int RunningOffset = 13;
+    private const int CpuTimeOffset = 16;
 
     /// <param name="table">The phone's processes.</param>
     /// <param name="clock">The time now in milliseconds, on the clock the processes are timed with.</param>
     /// <param name="threadCount">How many threads the kernel has.</param>
-    public static WasmImports Create(ProcessTable table, Func<long> clock, Func<int> threadCount)
+    /// <param name="writer">Writes what a function returns into the app's memory.</param>
+    public static WasmImports Create(ProcessTable table, Func<long> clock, Func<int> threadCount, AppWriter writer)
     {
-        WasmImports imports = new(Name);
+        WasmImports imports = new(AppAbi.Interface(Name));
 
         // clock(): the time the times of the processes are compared with.
         imports.AddFunction("clock", 0, (memory, arguments) => (int)clock());
 
-        // count(), then id(index) from 0: the processes, the shell first, then the apps in
-        // the order they started. 0 past the last one.
-        imports.AddFunction("count", 0, (memory, arguments) => table.Count);
-        imports.AddFunction("id", 1, (memory, arguments) =>
-        {
-            int index = arguments[0];
-            return index >= 0 && index < table.Count ? table[index].Id : 0;
-        });
+        // all(result): the processes, the shell first, then the apps in the order they
+        // started. The list's address and its count are written at "result".
+        imports.AddAction("all", 1, (memory, arguments) => WriteAll(table, writer, arguments[0]));
 
-        // name(id, buffer, capacity): writes the name, returns its length in bytes. 0 for an
-        // id no process has.
-        imports.AddFunction("name", 3, (memory, arguments) =>
-        {
-            RunningProcess? process = table.Find(arguments[0]);
-            return process is null ? 0 : WasmText.Write(memory, arguments[1], arguments[2], process.Name, "processes.name");
-        });
-
-        imports.AddFunction("flags", 1, (memory, arguments) =>
-        {
-            RunningProcess? process = table.Find(arguments[0]);
-            if (process is null)
-            {
-                return 0;
-            }
-
-            return (process.IsApp ? AppFlag : 0) | (table.IsRunning(process) ? RunningFlag : 0);
-        });
-
-        // cpu_time(id): the time the kernel's loop spent in the process since it started.
-        imports.AddFunction("cpu_time", 1, (memory, arguments) =>
-        {
-            RunningProcess? process = table.Find(arguments[0]);
-            return process is null ? 0 : (int)(process.CpuTicks * 1000 / Stopwatch.Frequency);
-        });
-
-        // end(id) and switch_to(id): 0 when done, 1 for an id no process has, 2 for a process
-        // that is part of the system. An app that ends itself goes once its function returns.
+        // end(id) and switch-to(id): 0 when done, 1 for an id no process has, 2 for a process
+        // that is part of the system. An app that ends itself goes once its action returns.
         imports.AddFunction("end", 1, (memory, arguments) => (int)table.End(arguments[0]));
-        imports.AddFunction("switch_to", 1, (memory, arguments) => (int)table.Show(arguments[0]));
+        imports.AddFunction("switch-to", 1, (memory, arguments) => (int)table.Show(arguments[0]));
 
-        imports.AddFunction("thread_count", 0, (memory, arguments) => threadCount());
+        imports.AddFunction("thread-count", 0, (memory, arguments) => threadCount());
         return imports;
+    }
+
+    private static int WriteAll(ProcessTable table, AppWriter writer, int result)
+    {
+        const string Function = "processes.all";
+
+        // The table as it is now: the app's allocator runs between two processes, and is code
+        // that can end one.
+        RunningProcess[] processes = new RunningProcess[table.Count];
+        for (int i = 0; i < processes.Length; i++)
+        {
+            processes[i] = table[i];
+        }
+
+        int list = writer.Allocate(RecordAlignment, processes.Length * RecordSize, Function);
+        for (int i = 0; i < processes.Length; i++)
+        {
+            RunningProcess process = processes[i];
+            int record = list + i * RecordSize;
+            writer.WriteInt32(record + IdOffset, process.Id, Function);
+            writer.WriteText(record + NameOffset, process.Name, Function);
+            writer.WriteBoolean(record + AppOffset, process.IsApp, Function);
+            writer.WriteBoolean(record + RunningOffset, table.IsRunning(process), Function);
+            writer.WriteInt32(record + CpuTimeOffset, (int)(process.CpuTicks * 1000 / Stopwatch.Frequency), Function);
+        }
+
+        writer.WriteList(result, list, processes.Length, Function);
+        return 0;
     }
 }

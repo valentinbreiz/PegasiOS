@@ -1,65 +1,71 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
-using System.Runtime.InteropServices;
+using System.Collections.Generic;
 
 namespace PegasiOS.Sdk;
 
 /// <summary>
-/// The app itself: the elements of its screen, its timers and its lines in the log. Every
-/// app has it; it is the "app" interface of the system.
+/// The app itself: the elements of its screen, its events, its timers and its lines in the
+/// log. Every app has it; it is the "app" interface of the system.
 /// <para>
 /// An app's code draws nothing and never runs on its own. The system draws the app's layout
-/// file, then calls the functions the code exports (see <see cref="UnmanagedCallersOnlyAttribute" />).
-/// Each should return soon: the phone waits for it.
+/// file and calls the Start method of the app's Program class, once. After that it calls what
+/// the app asked for with <see cref="On" /> and <see cref="Every" />. Each call should return
+/// soon: the phone waits for it.
 /// </para>
 /// <para>
-/// A text is a span of bytes in UTF-8, which is what a "..."u8 literal is. A call the system
-/// cannot make sense of (an id the layout does not have, a property an element does not have)
-/// stops the app, with the reason on its screen and in the log.
+/// A call the system cannot make sense of (an id the layout does not have, a property an
+/// element does not have) stops the app, with the reason on its screen and in the log. So
+/// does an exception the app's code does not catch.
 /// </para>
 /// </summary>
-public static unsafe class App
+public static class App
 {
+    /// <summary>What the system runs by number: an action's number is its place here.</summary>
+    private static readonly List<Action> s_actions = [];
+
     /// <summary>The element with that id in the layout. An id the layout does not have stops the app.</summary>
-    public static Element Find(ReadOnlySpan<byte> id)
+    public static Element Find(string id)
     {
-        fixed (byte* pointer = id)
-        {
-            return new Element(Find(pointer, id.Length));
-        }
+        return new Element(AppImports.Find(id));
+    }
+
+    /// <summary>Runs an action each time the layout raises that event (onClick="endTask").</summary>
+    public static void On(string name, Action action)
+    {
+        AppImports.On(name, Add(action));
     }
 
     /// <summary>
-    /// Runs the function the app exports under that name every that many milliseconds, the
-    /// first time one period from now, while the app is on the screen.
+    /// Runs an action every that many milliseconds, the first time one period from now, while
+    /// the app is on the screen.
     /// </summary>
-    public static void Every(int milliseconds, ReadOnlySpan<byte> function)
+    public static void Every(int milliseconds, Action action)
     {
-        fixed (byte* pointer = function)
-        {
-            Every(milliseconds, pointer, function.Length);
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(milliseconds);
+        AppImports.Every((uint)milliseconds, Add(action));
     }
 
     /// <summary>Writes a line to the system's log, after the app's name.</summary>
-    public static void Log(ReadOnlySpan<byte> text)
+    public static void Log(string text)
     {
-        fixed (byte* pointer = text)
+        AppImports.Log(text);
+    }
+
+    /// <summary>Runs the action the system names. A number the app never gave is not run.</summary>
+    internal static void Run(uint action)
+    {
+        if (action < (uint)s_actions.Count)
         {
-            Log(pointer, text.Length);
+            s_actions[(int)action]();
         }
     }
 
-    [WasmImportLinkage]
-    [DllImport("app", EntryPoint = "find")]
-    private static extern int Find(byte* id, int length);
-
-    [WasmImportLinkage]
-    [DllImport("app", EntryPoint = "every")]
-    private static extern void Every(int milliseconds, byte* function, int length);
-
-    [WasmImportLinkage]
-    [DllImport("app", EntryPoint = "log")]
-    private static extern void Log(byte* text, int length);
+    private static uint Add(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        s_actions.Add(action);
+        return (uint)(s_actions.Count - 1);
+    }
 }

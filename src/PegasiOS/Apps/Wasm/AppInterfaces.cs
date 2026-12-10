@@ -18,8 +18,9 @@ internal static class AppInterfaces
     /// <summary>The imports of an interface, for one app.</summary>
     /// <param name="name">The interface's name, as a manifest gives it.</param>
     /// <param name="processes">The phone's processes.</param>
+    /// <param name="writer">Writes what a function returns into the app's memory.</param>
     /// <exception cref="InvalidDataException">The system has no interface of that name.</exception>
-    public static WasmImports Create(string name, ProcessTable processes)
+    public static WasmImports Create(string name, ProcessTable processes, AppWriter writer)
     {
         switch (name)
         {
@@ -28,7 +29,7 @@ internal static class AppInterfaces
             case MemoryInterface.Name:
                 return MemoryInterface.Create();
             case ProcessesInterface.Name:
-                return ProcessesInterface.Create(processes, Clock, CountThreads);
+                return ProcessesInterface.Create(processes, Clock, CountThreads, writer);
             default:
                 throw new InvalidDataException($"The system has no interface named '{name}'.");
         }

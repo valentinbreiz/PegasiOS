@@ -87,7 +87,7 @@ internal sealed class Wasm4Console
         imports.AddAction("traceUtf16", 2, TraceUtf16);
         imports.AddAction("tracef", 2, TraceFormat);
 
-        _instance = engine.Instantiate(cartridge, imports);
+        _instance = engine.Instantiate(cartridge, WasmLoadOptions.Default, imports);
 
         // What a WASI toolchain exports to initialize its runtime; not the cartridge's start.
         CallIfExported("_start");

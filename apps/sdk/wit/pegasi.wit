@@ -1,0 +1,105 @@
+// What PegasiOS gives an app, and what it calls in one. This file is the contract between the
+// two: NetWasm writes an app's side of it in C# (apps/sdk/App.props), and the kernel's side is
+// src/PegasiOS/Apps/Wasm. An interface is a permission: an app gets "app", and each of the
+// others its package.xml asks for with <Uses interface="..." />.
+package pegasi:os@0.1.0;
+
+/// The app itself: the elements of its layout, its events, its timers and the log.
+interface app {
+  /// The number of the element with that id in the app's layout. An id the layout does not
+  /// have stops the app.
+  find: func(id: string) -> u32;
+
+  /// What a Label or a Button says, or the value on the right of a Row.
+  set-text: func(element: u32, text: string);
+
+  /// The rows of a ListBox. In a row, a tab separates the title, on the left, from the
+  /// detail, on the right. It clears the selection.
+  set-items: func(element: u32, items: list<string>);
+
+  /// The row selected in a ListBox, from 0, or -1 for none.
+  selected-index: func(element: u32) -> s32;
+
+  /// Selects a row of a ListBox, or none with -1. It raises no event.
+  select: func(element: u32, index: s32);
+
+  /// Runs an action of the app each time its layout raises that event (onClick="endTask").
+  /// An action is a number of the app's own, which "run" is called with.
+  on: func(event: string, action: u32);
+
+  /// Runs an action of the app on that period, the first time one period from now, while
+  /// the app is on the screen.
+  every: func(milliseconds: u32, action: u32);
+
+  /// A line in the kernel's log, after the app's name.
+  log: func(text: string);
+}
+
+/// The phone as a whole.
+interface system {
+  /// Milliseconds since the kernel started. It wraps after 49 days.
+  uptime: func() -> u32;
+}
+
+/// The kernel's page allocator and its collector, in figures.
+interface memory {
+  total-pages: func() -> u32;
+  free-pages: func() -> u32;
+  /// The size of a page, in bytes.
+  page-size: func() -> u32;
+  /// The garbage collections so far.
+  collections: func() -> u32;
+}
+
+/// The phone's processes as a task manager shows them, and the two things it does to one.
+interface processes {
+  record process {
+    id: s32,
+    name: string,
+    /// It is an app: it has a screen and can be ended.
+    app: bool,
+    /// It runs now. An app that does not waits where it was.
+    running: bool,
+    /// The time the kernel's loop spent in it since it started, in milliseconds.
+    cpu-time: u32,
+  }
+
+  /// What became of a request to end or to show a process.
+  enum request-result {
+    done,
+    /// No process has that id any more.
+    not-found,
+    /// The process has no screen and runs as long as the phone.
+    part-of-system,
+  }
+
+  /// The time the times of the processes are compared with, in milliseconds: a share of the
+  /// CPU is how much a process's time grew between two reads, over how much this clock did.
+  clock: func() -> u32;
+
+  /// The processes: the shell first, then the apps in the order they started.
+  all: func() -> list<process>;
+
+  /// Ends an app. One that ends itself goes once the action that asked returns.
+  end: func(id: s32) -> request-result;
+
+  /// Puts an app on the screen.
+  switch-to: func(id: s32) -> request-result;
+
+  /// How many threads the kernel has.
+  thread-count: func() -> u32;
+}
+
+world program {
+  import app;
+  import system;
+  import memory;
+  import processes;
+
+  /// Called once, when the app is loaded: it fills its screen and asks for its events and
+  /// its timers.
+  export start: func();
+
+  /// Runs an action the app gave a number to, with app.on or app.every.
+  export run: func(action: u32);
+}

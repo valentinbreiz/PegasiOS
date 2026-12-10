@@ -1,38 +1,22 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
-using System.Runtime.InteropServices;
-
 namespace PegasiOS.Sdk;
 
 /// <summary>
-/// The phone's memory, as its page allocator and its collector count it: the "memory"
-/// interface. An app has it when its package.xml asks, with &lt;Uses interface="memory" /&gt;.
+/// The phone's memory, in figures: the "memory" interface. An app has it when its package.xml
+/// asks, with &lt;Uses interface="memory" /&gt;; without it, the app is not loaded.
 /// </summary>
 public static class Memory
 {
-    public static uint TotalPages => (uint)GetTotalPages();
+    /// <summary>The pages of the system's allocator.</summary>
+    public static uint TotalPages => MemoryImports.TotalPages();
 
-    public static uint FreePages => (uint)GetFreePages();
+    /// <summary>How many of them are free.</summary>
+    public static uint FreePages => MemoryImports.FreePages();
 
     /// <summary>The size of a page, in bytes.</summary>
-    public static uint PageSize => (uint)GetPageSize();
+    public static uint PageSize => MemoryImports.PageSize();
 
-    /// <summary>The garbage collections so far.</summary>
-    public static uint Collections => (uint)GetCollections();
-
-    [WasmImportLinkage]
-    [DllImport("memory", EntryPoint = "total_pages")]
-    private static extern int GetTotalPages();
-
-    [WasmImportLinkage]
-    [DllImport("memory", EntryPoint = "free_pages")]
-    private static extern int GetFreePages();
-
-    [WasmImportLinkage]
-    [DllImport("memory", EntryPoint = "page_size")]
-    private static extern int GetPageSize();
-
-    [WasmImportLinkage]
-    [DllImport("memory", EntryPoint = "collections")]
-    private static extern int GetCollections();
+    /// <summary>The garbage collections of the system so far.</summary>
+    public static uint Collections => MemoryImports.Collections();
 }

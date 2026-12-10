@@ -1,21 +1,33 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using System.Buffers.Binary;
 using System.Text;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Wasm;
 
 /// <summary>
-/// Text across the border between an app's module and the kernel. A module knows numbers
-/// only: a text is an address in the module's memory and a length in bytes, in UTF-8. The
-/// kernel checks both against the memory before it reads or writes a byte.
+/// Text an app passes the kernel. A module knows numbers only: a text is an address in the
+/// module's memory and a length in bytes, in UTF-8, and a list of texts is the address of
+/// that many such pairs. The kernel checks every one against the memory before it reads a
+/// byte, and reads no more than a screen or a line of the log has a use for: what it reads it
+/// copies into its own memory.
 /// </summary>
 internal static class WasmText
 {
+    /// <summary>The longest text the kernel reads from an app, in bytes.</summary>
+    public const int MaxLength = 4096;
+
+    /// <summary>The most texts a list an app passes may have.</summary>
+    public const int MaxItems = 1024;
+
+    /// <summary>The size of a text in a list: its address, then its length.</summary>
+    private const int ItemSize = 2 * sizeof(int);
+
     /// <summary>Reads a text the module passes.</summary>
     /// <param name="function">The function the module called, for the message.</param>
-    /// <exception cref="WasmException">The text is not inside the module's memory.</exception>
+    /// <exception cref="WasmException">The text is not inside the module's memory, or is too long.</exception>
     public static string Read(ReadOnlySpan<byte> memory, int address, int length, string function)
     {
         if (address < 0 || length < 0 || (long)address + length > memory.Length)
@@ -23,33 +35,38 @@ internal static class WasmText
             throw new WasmException($"{function}: a text of {length} bytes at {address} is outside the app's memory.");
         }
 
+        if (length > MaxLength)
+        {
+            throw new WasmException($"{function}: a text of {length} bytes, and the system reads {MaxLength} at most.");
+        }
+
         return Encoding.UTF8.GetString(memory.Slice(address, length));
     }
 
-    /// <summary>
-    /// Writes a text into a buffer of the module, cut between two characters when the buffer
-    /// is too small for it.
-    /// </summary>
+    /// <summary>Reads a list of texts the module passes.</summary>
+    /// <param name="address">The address of the list: for each text, its address then its length.</param>
+    /// <param name="count">How many texts the list has.</param>
     /// <param name="function">The function the module called, for the message.</param>
-    /// <returns>How many bytes were written.</returns>
-    /// <exception cref="WasmException">The buffer is not inside the module's memory.</exception>
-    public static int Write(Span<byte> memory, int address, int capacity, string text, string function)
+    /// <exception cref="WasmException">The list or one of its texts is not inside the module's memory, or is too long.</exception>
+    public static string[] ReadList(ReadOnlySpan<byte> memory, int address, int count, string function)
     {
-        if (address < 0 || capacity < 0 || (long)address + capacity > memory.Length)
+        if (count < 0 || count > MaxItems)
         {
-            throw new WasmException($"{function}: a buffer of {capacity} bytes at {address} is outside the app's memory.");
+            throw new WasmException($"{function}: a list of {count} texts, and the system reads {MaxItems} at most.");
         }
 
-        byte[] bytes = Encoding.UTF8.GetBytes(text);
-        int length = Math.Min(bytes.Length, capacity);
-
-        // A byte that continues a character is 10xxxxxx: step back to the start of the one cut.
-        while (length > 0 && length < bytes.Length && (bytes[length] & 0xC0) == 0x80)
+        if (address < 0 || (long)address + (long)count * ItemSize > memory.Length)
         {
-            length--;
+            throw new WasmException($"{function}: a list of {count} texts at {address} is outside the app's memory.");
         }
 
-        bytes.AsSpan(0, length).CopyTo(memory.Slice(address, length));
-        return length;
+        string[] texts = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlySpan<byte> item = memory.Slice(address + i * ItemSize, ItemSize);
+            texts[i] = Read(memory, BinaryPrimitives.ReadInt32LittleEndian(item), BinaryPrimitives.ReadInt32LittleEndian(item[sizeof(int)..]), function);
+        }
+
+        return texts;
     }
 }

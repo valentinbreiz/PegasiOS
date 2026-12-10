@@ -12,9 +12,9 @@ internal static class SystemInterface
 
     public static WasmImports Create()
     {
-        WasmImports imports = new(Name);
+        WasmImports imports = new(AppAbi.Interface(Name));
 
-        // uptime(): milliseconds since the kernel started. It wraps after 24 days.
+        // uptime(): milliseconds since the kernel started. It wraps after 49 days.
         imports.AddFunction("uptime", 0, (memory, arguments) => (int)Environment.TickCount64);
         return imports;
     }

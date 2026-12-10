@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using PegasiOS.Processes;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Wasm;
@@ -9,30 +10,46 @@ namespace PegasiOS.Apps.Wasm;
 /// <summary>
 /// An app whose code is a WebAssembly module, loaded. The module reaches nothing but what it
 /// imports: the "app" interface, which this class gives every app (the elements of its own
-/// layout, timers, the log), and the interfaces of the system its package was granted. It
-/// draws nothing and never runs on its own: the kernel calls the functions it exports, "start"
-/// once, then one for each event of the layout and each timer, and each returns.
+/// layout, its events, its timers, the log), and the interfaces of the system its package was
+/// granted. It draws nothing and never runs on its own: the kernel calls it, once to start,
+/// then for each event of the layout and each timer the app asked for, and each call returns.
 /// <para>
-/// A text crosses the border as an address in the module's memory and a length in bytes, in
-/// UTF-8. An element crosses it as a number only this class resolves.
+/// The module carries its own runtime and its own memory, which the kernel holds to
+/// <see cref="MaxMemoryPages"/>, and each call into it to <see cref="CallBudget"/>: an app
+/// that takes too much of either stops, and the phone goes on.
+/// </para>
+/// <para>
+/// What crosses the border is laid out as <see cref="AppAbi"/> says. An element crosses it as
+/// a number only this class resolves, and an action of the app as a number of the app's own.
 /// </para>
 /// </summary>
 internal sealed class WasmApp
 {
-    /// <summary>The module name an app imports the functions of its own interface from.</summary>
+    /// <summary>The interface every app has.</summary>
     public const string InterfaceName = "app";
 
-    /// <summary>The memory the kernel gives an app, in pages of 64 KiB. It does not grow.</summary>
-    public const int MemoryPages = 1;
+    /// <summary>The most memory an app may have, in pages of 64 KiB: 4 MiB.</summary>
+    public const int MaxMemoryPages = 64;
 
-    private const string MemoryName = "memory";
-    private const string StartFunction = "start";
-    private const char ItemSeparator = '\n';
+    /// <summary>
+    /// The most instructions one call into an app may run. The Task Manager's longest, a
+    /// refresh in which its collector runs, is a tenth of it.
+    /// </summary>
+    public const long CallBudget = 20_000_000;
 
     /// <summary>How many elements an app can hold at once: more than any layout has.</summary>
     private const int MaxElements = 256;
 
+    private const int MaxEvents = 64;
     private const int MaxTimers = 8;
+
+    private static readonly WasmLoadOptions s_options = new()
+    {
+        OwnMemory = AppAbi.Memory,
+        MaxMemoryPages = MaxMemoryPages,
+        CallsBack = true,
+        CallBudget = CallBudget
+    };
 
     private readonly IAppView _view;
     private readonly Action<string> _log;
@@ -41,10 +58,13 @@ internal sealed class WasmApp
     /// <summary>The elements the module found, in the order it found them: its number for one is its place here, from 1.</summary>
     private readonly List<AppElement> _elements = [];
 
+    /// <summary>The action the app asked for, for each event of the layout it named.</summary>
+    private readonly Dictionary<string, int> _actions = [];
+
     private readonly List<AppTimer> _timers = [];
 
-    /// <summary>Whether the module exports a function, for each name an event asked for.</summary>
-    private readonly Dictionary<string, bool> _handlers = [];
+    /// <summary>Whether the module exports a post-return function, for each function called.</summary>
+    private readonly Dictionary<string, bool> _postReturns = [];
 
     /// <summary>Why the app stopped, null while it runs. A stopped app is not called again.</summary>
     public string? Fault { get; private set; }
@@ -55,59 +75,56 @@ internal sealed class WasmApp
     /// <param name="engine">What runs the module.</param>
     /// <param name="module">The app's .wasm file.</param>
     /// <param name="view">The app's layout.</param>
-    /// <param name="interfaces">The interfaces of the system the app was granted.</param>
+    /// <param name="interfaces">The names of the interfaces of the system the app was granted.</param>
+    /// <param name="processes">The phone's processes.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
     /// <exception cref="WasmException">
-    /// The module is not valid, or imports a function no interface it was granted has.
+    /// The module is not valid, imports a function no interface it was granted has, starts with
+    /// more memory than an app may have, or its runtime failed to set itself up.
     /// </exception>
-    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<WasmImports> interfaces, Action<string> log)
+    /// <exception cref="System.IO.InvalidDataException">The system has no interface of one of those names.</exception>
+    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, ProcessTable processes, Action<string> log)
     {
         _view = view;
         _log = log;
 
+        AppWriter writer = new();
         WasmImports[] imports = new WasmImports[interfaces.Count + 1];
         imports[0] = CreateInterface();
         for (int i = 0; i < interfaces.Count; i++)
         {
-            imports[i + 1] = interfaces[i];
+            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, writer);
         }
 
-        _instance = engine.Instantiate(module, imports);
+        _instance = engine.Instantiate(module, s_options, imports);
+        writer.Bind(_instance);
+        _instance.Call(AppAbi.Initialize);
     }
 
-    /// <summary>Runs the app's "start" function, if it has one: it fills the screen and asks for its timers.</summary>
+    /// <summary>Runs the app's start: it fills the screen and asks for its events and its timers.</summary>
     public void Start()
     {
-        if (_instance.Exports(StartFunction))
-        {
-            Call(StartFunction);
-        }
+        Call(AppAbi.Start);
     }
 
     /// <summary>
-    /// Runs the function an event of the layout names (onClick="endTask"). An event no function
-    /// answers is written to the log, and the app goes on.
+    /// Runs the action the app asked for an event of the layout (onClick="endTask"). An event
+    /// the app asked nothing for is written to the log, and the app goes on.
     /// </summary>
-    public void Raise(string handler)
+    public void Raise(string name)
     {
         if (Fault is not null)
         {
             return;
         }
 
-        if (!_handlers.TryGetValue(handler, out bool exported))
+        if (!_actions.TryGetValue(name, out int action))
         {
-            exported = _instance.Exports(handler);
-            _handlers[handler] = exported;
-        }
-
-        if (!exported)
-        {
-            _log($"the event '{handler}' has no function");
+            _log($"the event '{name}' has no action");
             return;
         }
 
-        Call(handler);
+        Call(AppAbi.Run, action);
     }
 
     /// <summary>
@@ -117,7 +134,7 @@ internal sealed class WasmApp
     /// <param name="milliseconds">The time now, on a clock that only grows.</param>
     public void Tick(long milliseconds)
     {
-        // By index: a timer's function may ask for another timer.
+        // By index: a timer's action may ask for another timer.
         for (int i = 0; i < _timers.Count && Fault is null; i++)
         {
             AppTimer timer = _timers[i];
@@ -128,12 +145,12 @@ internal sealed class WasmApp
             else if (milliseconds >= timer.Due)
             {
                 timer.Due = milliseconds + timer.Interval;
-                Call(timer.Handler);
+                Call(AppAbi.Run, timer.Action);
             }
         }
     }
 
-    private void Call(string function)
+    private void Call(string function, params ReadOnlySpan<int> arguments)
     {
         if (Fault is not null)
         {
@@ -143,12 +160,18 @@ internal sealed class WasmApp
         IsCalling = true;
         try
         {
-            _instance.Call(function);
+            _instance.Call(function, arguments);
+            if (HasPostReturn(function))
+            {
+                _instance.Call(function + AppAbi.PostReturnSuffix);
+            }
         }
         catch (WasmException ex)
         {
-            // A trap, or a call one of the host's functions refused: the message says which.
-            Fault = ex.Message;
+            // A trap, an exception the app did not catch, a call past its budget, or a call
+            // one of the host's functions refused: the message says which, after the name of
+            // the world's function that was running ("run: app.set-text: ...").
+            Fault = ex.Message.StartsWith(AppAbi.ExportPrefix, StringComparison.Ordinal) ? ex.Message[AppAbi.ExportPrefix.Length..] : ex.Message;
         }
         finally
         {
@@ -156,18 +179,28 @@ internal sealed class WasmApp
         }
     }
 
-    /// <summary>The interface every app has: its memory and the functions over its own screen.</summary>
+    private bool HasPostReturn(string function)
+    {
+        if (!_postReturns.TryGetValue(function, out bool exported))
+        {
+            exported = _instance.Exports(function + AppAbi.PostReturnSuffix);
+            _postReturns[function] = exported;
+        }
+
+        return exported;
+    }
+
+    /// <summary>The interface every app has: the functions over its own screen.</summary>
     private WasmImports CreateInterface()
     {
-        WasmImports imports = new(InterfaceName);
-        imports.SetMemory(MemoryName, MemoryPages);
-
+        WasmImports imports = new(AppAbi.Interface(InterfaceName));
         imports.AddFunction("find", 2, Find);
-        imports.AddAction("set_text", 3, SetText);
-        imports.AddAction("set_items", 3, SetItems);
-        imports.AddFunction("selected_index", 1, GetSelectedIndex);
+        imports.AddAction("set-text", 3, SetText);
+        imports.AddAction("set-items", 3, SetItems);
+        imports.AddFunction("selected-index", 1, GetSelectedIndex);
         imports.AddAction("select", 2, Select);
-        imports.AddAction("every", 3, Every);
+        imports.AddAction("on", 3, On);
+        imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
         return imports;
     }
@@ -196,52 +229,51 @@ internal sealed class WasmApp
         return _elements.Count;
     }
 
-    /// <summary>set_text(element, text, length).</summary>
+    /// <summary>set-text(element, text, length).</summary>
     private int SetText(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
-        AppElement element = Element(arguments[0], "app.set_text");
-        string text = WasmText.Read(memory, arguments[1], arguments[2], "app.set_text");
+        AppElement element = Element(arguments[0], "app.set-text");
+        string text = WasmText.Read(memory, arguments[1], arguments[2], "app.set-text");
         try
         {
             element.SetText(text);
         }
         catch (AppException ex)
         {
-            throw new WasmException($"app.set_text: {ex.Message}");
+            throw new WasmException($"app.set-text: {ex.Message}");
         }
 
         return 0;
     }
 
-    /// <summary>set_items(element, text, length): the rows of a list, one on each line of the text.</summary>
+    /// <summary>set-items(element, items, count): the rows of a list.</summary>
     private int SetItems(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
-        AppElement element = Element(arguments[0], "app.set_items");
-        string text = WasmText.Read(memory, arguments[1], arguments[2], "app.set_items");
-        string[] items = text.Length == 0 ? [] : text.Split(ItemSeparator);
+        AppElement element = Element(arguments[0], "app.set-items");
+        string[] items = WasmText.ReadList(memory, arguments[1], arguments[2], "app.set-items");
         try
         {
             element.SetItems(items);
         }
         catch (AppException ex)
         {
-            throw new WasmException($"app.set_items: {ex.Message}");
+            throw new WasmException($"app.set-items: {ex.Message}");
         }
 
         return 0;
     }
 
-    /// <summary>selected_index(element): the row selected in a list, from 0, or -1.</summary>
+    /// <summary>selected-index(element): the row selected in a list, from 0, or -1.</summary>
     private int GetSelectedIndex(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
-        AppElement element = Element(arguments[0], "app.selected_index");
+        AppElement element = Element(arguments[0], "app.selected-index");
         try
         {
             return element.SelectedIndex;
         }
         catch (AppException ex)
         {
-            throw new WasmException($"app.selected_index: {ex.Message}");
+            throw new WasmException($"app.selected-index: {ex.Message}");
         }
     }
 
@@ -261,14 +293,23 @@ internal sealed class WasmApp
         return 0;
     }
 
-    /// <summary>
-    /// every(milliseconds, name, length): calls the function the module exports under that
-    /// name on that period, the first time one period from now.
-    /// </summary>
+    /// <summary>on(event, length, action): runs that action of the app each time the layout raises that event.</summary>
+    private int On(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        string name = WasmText.Read(memory, arguments[0], arguments[1], "app.on");
+        if (!_actions.ContainsKey(name) && _actions.Count >= MaxEvents)
+        {
+            throw new WasmException($"app.on: an app answers {MaxEvents} events at most.");
+        }
+
+        _actions[name] = arguments[2];
+        return 0;
+    }
+
+    /// <summary>every(milliseconds, action): runs that action of the app on that period, the first time one period from now.</summary>
     private int Every(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
         int interval = arguments[0];
-        string handler = WasmText.Read(memory, arguments[1], arguments[2], "app.every");
         if (interval <= 0)
         {
             throw new WasmException($"app.every: a period of {interval} ms.");
@@ -279,12 +320,7 @@ internal sealed class WasmApp
             throw new WasmException($"app.every: an app has {MaxTimers} timers at most.");
         }
 
-        if (!_instance.Exports(handler))
-        {
-            throw new WasmException($"app.every: the module exports no function named '{handler}'.");
-        }
-
-        _timers.Add(new AppTimer(handler, interval));
+        _timers.Add(new AppTimer(arguments[1], interval));
         return 0;
     }
 

@@ -10,9 +10,16 @@ using Wacs.Core.Types;
 namespace PegasiOS.Wasm;
 
 /// <summary>
-/// WACS (kelnishi/WACS), a WebAssembly interpreter written in C#, in the mode that measured
-/// fastest inside a Cosmos kernel on ARM64: its switch interpreter over a pre-decoded stream,
-/// with super-instructions. Nothing is compiled to machine code: the kernel cannot generate any.
+/// WACS (kelnishi/WACS), a WebAssembly interpreter written in C#. Nothing is compiled to
+/// machine code: the kernel cannot generate any. It has two interpreters, and a module runs in
+/// one or the other:
+/// <list type="bullet">
+/// <item>the switch interpreter over a pre-decoded stream, with super-instructions: the mode
+/// that measured fastest inside a Cosmos kernel on ARM64. It cannot be entered while it runs,
+/// and counts nothing;</item>
+/// <item>the other one, slower, for a module the host calls back or gives a budget to
+/// (<see cref="WasmLoadOptions"/>).</item>
+/// </list>
 /// </summary>
 internal sealed class WacsEngine : IWasmEngine
 {
@@ -25,9 +32,10 @@ internal sealed class WacsEngine : IWasmEngine
     {
         try
         {
-            // The call WACS makes itself where it instantiates a module, with the settings of
-            // a runtime made as Instantiate makes its own: they are part of what is checked.
-            Decode(module).ValidateAndThrow(CreateRuntime().ExecContext.Attributes);
+            // The call WACS makes itself where it instantiates a module. Of a runtime's
+            // settings it reads the most locals a function may have, which is the same in
+            // both interpreters.
+            Decode(module).ValidateAndThrow(CreateRuntime(true).ExecContext.Attributes);
         }
         catch (Exception ex)
         {
@@ -36,11 +44,14 @@ internal sealed class WacsEngine : IWasmEngine
         }
     }
 
-    public IWasmInstance Instantiate(WasmModule module, params WasmImports[] imports)
+    public IWasmInstance Instantiate(WasmModule module, WasmLoadOptions options, params WasmImports[] imports)
     {
         try
         {
-            WasmRuntime runtime = CreateRuntime();
+            WasmRuntime runtime = CreateRuntime(!options.CallsBack && options.CallBudget == 0);
+            Module decoded = Decode(module.Bytes);
+            LimitOwnMemory(decoded, options);
+            WacsInstance instance = new(runtime, ModuleName, options);
 
             // The memory first: every function of the host is handed it, whichever interface
             // the function belongs to.
@@ -52,33 +63,34 @@ internal sealed class WacsEngine : IWasmEngine
                     continue;
                 }
 
-                if (memory is not null)
+                if (memory is not null || options.OwnMemory is not null)
                 {
-                    throw new WasmException("Two of the host's interfaces give the module a memory.");
+                    throw new WasmException("The module is given more than one memory.");
                 }
 
                 uint pages = (uint)group.MemoryPages;
                 memory = runtime.BindHostMemory((group.Module, group.MemoryName), new MemoryType(pages, pages));
                 group.PrepareMemory?.Invoke(memory.Data);
+                instance.UseMemory(memory);
             }
 
             foreach (WasmImports group in imports)
             {
                 foreach (WasmImportedFunction function in group.Functions)
                 {
-                    runtime.BindHostFunction((group.Module, function.Name), new WacsHostFunction(group.Module, function, memory));
+                    runtime.BindHostFunction((group.Module, function.Name), new WacsHostFunction(group.Module, function, instance));
                 }
             }
 
             // Validation is the one step left out for a module validated already. Its imports
             // are matched against what was bound above either way.
-            RuntimeOptions options = new()
+            RuntimeOptions runtimeOptions = new()
             {
                 SkipModuleValidation = module.Validated
             };
-            ModuleInstance instance = runtime.InstantiateModule(Decode(module.Bytes), options);
-            runtime.RegisterModule(ModuleName, instance);
-            return new WacsInstance(runtime, ModuleName, memory);
+            runtime.RegisterModule(ModuleName, runtime.InstantiateModule(decoded, runtimeOptions));
+            instance.UseOwnMemory();
+            return instance;
         }
         catch (Exception ex)
         {
@@ -88,16 +100,49 @@ internal sealed class WacsEngine : IWasmEngine
         }
     }
 
-    /// <summary>A runtime in the mode modules are validated for and run in.</summary>
-    private static WasmRuntime CreateRuntime()
+    /// <summary>
+    /// Holds a memory the module defines itself to what the host allows, whatever the module
+    /// declares: a module is not trusted to say how much memory it may take.
+    /// </summary>
+    private static void LimitOwnMemory(Module module, WasmLoadOptions options)
     {
-        // Both modes are set before a module is instantiated, which is when WACS compiles its
-        // functions for the switch interpreter.
+        if (module.Memories.Count == 0)
+        {
+            return;
+        }
+
+        if (options.OwnMemory is null)
+        {
+            throw new WasmException("The module defines a memory of its own, and this host gives a module its memory.");
+        }
+
+        if (module.Memories.Count > 1)
+        {
+            throw new WasmException("The module defines more than one memory.");
+        }
+
+        Limits limits = module.Memories[0].Limits;
+        if (limits.Minimum > options.MaxMemoryPages)
+        {
+            throw new WasmException($"The module starts with {limits.Minimum} pages of memory, and may have {options.MaxMemoryPages}.");
+        }
+
+        if (limits.Maximum is null || limits.Maximum > options.MaxMemoryPages)
+        {
+            limits.Maximum = options.MaxMemoryPages;
+        }
+    }
+
+    /// <summary>A runtime in one of WACS's two modes. Validation reads the same of either.</summary>
+    private static WasmRuntime CreateRuntime(bool switchInterpreter)
+    {
+        // Both settings are read when a module is instantiated, which is when WACS compiles
+        // its functions for the switch interpreter.
         WasmRuntime runtime = new()
         {
-            UseSwitchRuntime = true
+            UseSwitchRuntime = switchInterpreter
         };
-        runtime.ExecContext.Attributes.UseSwitchSuperInstructions = true;
+        runtime.ExecContext.Attributes.UseSwitchSuperInstructions = switchInterpreter;
         return runtime;
     }
 

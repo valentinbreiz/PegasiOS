@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="NetWasm.Sdk">
 
   <Import Project="../sdk/App.props" />
 

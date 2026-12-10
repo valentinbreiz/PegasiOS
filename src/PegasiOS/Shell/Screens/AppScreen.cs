@@ -1,7 +1,6 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using Aura.UI.Components;
@@ -140,15 +139,9 @@ internal sealed class AppScreen : Screen
         {
             layout = AppLayout.Parse(_package.Layout, _package.ReadLayout(), ContentWidth);
 
-            List<WasmImports> interfaces = [];
-            foreach (string name in _package.Interfaces)
-            {
-                interfaces.Add(AppInterfaces.Create(name, Shell.Processes));
-            }
-
             WasmModule module = _package.ReadModule();
             long start = Stopwatch.GetTimestamp();
-            WasmApp app = new(_engine, module, layout, interfaces, WriteLine);
+            WasmApp app = new(_engine, module, layout, _package.Interfaces, Shell.Processes, WriteLine);
             long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
             // The app is whole: its layout goes on the screen.
@@ -181,7 +174,17 @@ internal sealed class AppScreen : Screen
             Log.WriteNumber(milliseconds);
             Log.WriteString(" ms\n");
 
+            start = Stopwatch.GetTimestamp();
             app.Start();
+            milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
+            if (app.Fault is null)
+            {
+                Log.WriteString("[PegasiOS] app ");
+                Log.WriteString(_package.Name);
+                Log.WriteString(": started in ");
+                Log.WriteNumber(milliseconds);
+                Log.WriteString(" ms\n");
+            }
         }
         catch (Exception ex)
         {

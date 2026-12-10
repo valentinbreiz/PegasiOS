@@ -12,12 +12,12 @@ internal static class MemoryInterface
 
     public static WasmImports Create()
     {
-        WasmImports imports = new(Name);
+        WasmImports imports = new(AppAbi.Interface(Name));
 
         // The page allocator: its pool, what is free of it, and the size of a page in bytes.
-        imports.AddFunction("total_pages", 0, (memory, arguments) => Clamp(MemoryDiagnostics.TotalPages));
-        imports.AddFunction("free_pages", 0, (memory, arguments) => Clamp(MemoryDiagnostics.FreePages));
-        imports.AddFunction("page_size", 0, (memory, arguments) => Clamp(MemoryDiagnostics.PageSizeBytes));
+        imports.AddFunction("total-pages", 0, (memory, arguments) => Clamp(MemoryDiagnostics.TotalPages));
+        imports.AddFunction("free-pages", 0, (memory, arguments) => Clamp(MemoryDiagnostics.FreePages));
+        imports.AddFunction("page-size", 0, (memory, arguments) => Clamp(MemoryDiagnostics.PageSizeBytes));
 
         // collections(): the garbage collections so far.
         imports.AddFunction("collections", 0, (memory, arguments) => MemoryDiagnostics.TotalCollections);
