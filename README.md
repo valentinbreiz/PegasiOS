@@ -94,6 +94,8 @@ The console has no sound yet, and what a cartridge saves is lost when the kernel
   <sub>The Task Manager, an app in WebAssembly, in the PinePhone virtual machine. The game waits while another app is shown.</sub>
 </p>
 
+[How an app runs](docs/app-architecture.md) follows a package from its sources to a tap on one of its buttons: the build, the loading, the contract, the limits and what they cost. This section is the short of it.
+
 An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file.
 
 | File | What it holds |
@@ -127,7 +129,9 @@ The first app is the Task Manager, behind the Tasks tile. It shows the CPU's loa
 
 ### Writing an app
 
-`apps/<Name>/` holds an app's sources: its `package.xml`, its layout and its code in C#. The code has .NET's own types: `string`, `List<T>`, `Dictionary<TKey, TValue>`, exceptions, lambdas, a garbage collector. [NetWasm](https://github.com/zion-sati/netwasm) compiles it ahead of time into one module, which carries what the app uses of a core library, a runtime and a collector. A module starts at about 26 KB.
+[Writing an app in C#](docs/writing-an-app.md) writes one from an empty folder, builds it and opens it in the virtual machine, then goes through what the code has to work with. This section is the short of it.
+
+`apps/<Name>/` holds an app's sources: its `package.xml`, its layout and its code in C#. The code has .NET's own types: `string`, `List<T>`, `Dictionary<TKey, TValue>`, exceptions, lambdas, a garbage collector. [NetWasm](https://github.com/zion-sati/netwasm) compiles it ahead of time into one module, which carries what the app uses of a core library, a runtime and a collector. A module starts at about 19 KB.
 
 The project is three lines, which import `apps/sdk/App.props`, and the app starts in the `Start` method of its `Program` class:
 
@@ -194,6 +198,8 @@ Not there yet: a list that scrolls, text typed into an app, and packages install
 | `apps/` | the sources of the apps that come as packages, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |
+| `docs/app-architecture.md` | how an app runs, from its sources to a tap |
+| `docs/writing-an-app.md` | writing an app in C#, with one built from an empty folder |
 | `global.json` | the Cosmos version everything builds against, and the NetWasm version the apps are compiled with |
 
 ## License

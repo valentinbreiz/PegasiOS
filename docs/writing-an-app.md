@@ -1,0 +1,374 @@
+# Writing an app in C#
+
+The sources of an app for PegasiOS are four files in a folder: a project, a manifest, a layout and code in C#. This page says what building one needs, writes one from an empty folder, builds it, puts it on the home screen and opens it in the virtual machine. Then it goes through what the code has to work with: how it is called, the screen, the system's interfaces, what there is of .NET, what stops an app, and what is not there yet.
+
+[How an app runs](app-architecture.md) is the same subject seen from the kernel: what happens to the package between the build and a tap.
+
+<p align="center">
+  <img src="images/laps-app.png" alt="The Laps app running in PegasiOS" width="320"><br>
+  <sub>Laps, the app this page writes, in the PinePhone virtual machine.</sub>
+</p>
+
+## What you need
+
+PegasiOS must build on your machine first: the [README](../README.md#requirements) lists what that takes, and `make run` should open the phone.
+
+An app's code is compiled by [NetWasm](https://github.com/zion-sati/netwasm), which asks for more:
+
+- A .NET 10 SDK that is 10.0.303 or later. `dotnet --version`, run in the repository, says which one a build uses. With an older one `make apps` stops on `error NWSDK086: NetWasm needs .NET SDK 10.0.303 or newer`. The kernel builds with it too, so one SDK does for both.
+- NetWasm itself, which the first `make apps` fetches from nuget.org: 1.2 GB of packages.
+
+NetWasm's compiler is not open source. The NetWasm Community License makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement. Read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before you build an app with it.
+
+## The four files
+
+An app's sources are a folder under `apps/`, named as the app. This page makes `apps/Laps/`: an app that shows the phone's up time and keeps the time of each tap on a button.
+
+### The project
+
+The project has the folder's name and imports the SDK. This is `apps/Laps/Laps.csproj`:
+
+```xml
+<Project Sdk="NetWasm.Sdk">
+
+  <Import Project="../sdk/App.props" />
+
+</Project>
+```
+
+`App.props` sets the rest: the target, the classes an app calls and the system's interfaces. A project needs nothing else.
+
+### The manifest
+
+The manifest names the app, its two other files and the interfaces of the system it uses. This is `apps/Laps/package.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Package name="Laps" displayName="Laps" version="1.0.0" author="You"
+         description="Keeps the time of each tap on Lap."
+         main="main.wasm" layout="Laps.xml">
+  <Uses interface="system" />
+</Package>
+```
+
+| Attribute | What it is |
+|---|---|
+| `name` | the app's name, which its lines in the log start with |
+| `displayName` | the name under its tile on the home screen. The `name` when it is left out |
+| `layout` | the layout's file |
+| `main` | the file of the code. `make apps` always writes `main.wasm`, which is also the default |
+| `version`, `author`, `description` | for a package manager, which the phone does not have yet: nothing reads them |
+
+Each `Uses` element asks for one interface of the system. Laps reads the up time, which is in `system`. [The system's interfaces](#the-systems-interfaces) lists them.
+
+### The layout
+
+The layout is the app's screen. The system builds it with the shell's own controls and draws it: the code never draws. This is `apps/Laps/Laps.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Screen title="Laps">
+  <Card>
+    <Row id="uptime" label="Up time" />
+    <Row id="count" label="Laps" text="0" />
+  </Card>
+  <ListBox id="laps" rows="5" onChange="select" />
+  <Stack orientation="horizontal" spacing="24">
+    <Button text="Lap" onClick="lap" />
+    <Button text="Clear" onClick="clear" />
+  </Stack>
+  <Label id="status" color="dim" />
+</Screen>
+```
+
+An element the code changes has an `id`. An event (`onClick`, `onChange`) has a name of your choice, which the code answers.
+
+### The code
+
+The code starts in the `Start` method of a class named `Program`, in the namespace that has the project's name: that is the method the SDK calls. This is `apps/Laps/Program.cs`:
+
+```csharp
+using System.Collections.Generic;
+using PegasiOS.Sdk;
+
+namespace Laps;
+
+internal static class Program
+{
+    private const string Hint = "Tap Lap to keep the time.";
+
+    // The up time at each tap on Lap, in milliseconds.
+    private static readonly List<uint> s_laps = [];
+
+    private static Element s_uptime;
+    private static Element s_count;
+    private static Element s_list;
+    private static Element s_status;
+
+    // The system calls it once, when the app is loaded.
+    public static void Start()
+    {
+        s_uptime = App.Find("uptime");
+        s_count = App.Find("count");
+        s_list = App.Find("laps");
+        s_status = App.Find("status");
+
+        App.On("lap", OnLap);
+        App.On("clear", OnClear);
+        App.On("select", OnSelect);
+        App.Every(1000, ShowUptime);
+
+        ShowUptime();
+        s_status.SetText(Hint);
+    }
+
+    private static void OnLap()
+    {
+        s_laps.Add(Phone.Uptime);
+        ShowLaps();
+        s_status.SetText($"Lap {s_laps.Count} kept.");
+        App.Log($"lap {s_laps.Count} at {Clock(s_laps[^1])}");
+    }
+
+    private static void OnClear()
+    {
+        s_laps.Clear();
+        ShowLaps();
+        s_status.SetText(Hint);
+    }
+
+    private static void OnSelect()
+    {
+        int row = s_list.SelectedIndex;
+        if (row < 0 || row >= s_laps.Count)
+        {
+            return;
+        }
+
+        // The list shows the last lap first.
+        int lap = s_laps.Count - 1 - row;
+        s_status.SetText(lap == 0
+            ? $"Lap 1, {Clock(s_laps[0])} after the phone started."
+            : $"Lap {lap + 1}, {Clock(s_laps[lap] - s_laps[lap - 1])} after lap {lap}.");
+    }
+
+    private static void ShowUptime()
+    {
+        s_uptime.SetText(Clock(Phone.Uptime));
+    }
+
+    private static void ShowLaps()
+    {
+        List<string> rows = [];
+        for (int i = s_laps.Count - 1; i >= 0; i--)
+        {
+            // A tab separates the left of a row from its right.
+            rows.Add($"Lap {i + 1}\t{Clock(s_laps[i])}");
+        }
+
+        s_list.SetItems(rows);
+        s_count.SetText($"{s_laps.Count}");
+    }
+
+    // Minutes, seconds and tenths: "1:05.3".
+    private static string Clock(uint milliseconds)
+    {
+        uint seconds = milliseconds / 1000;
+        return $"{seconds / 60}:{seconds % 60:D2}.{milliseconds % 1000 / 100}";
+    }
+}
+```
+
+## Build it and open it
+
+`make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package where the kernel embeds it, `src/PegasiOS/Resources/Apps/<Name>/`. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last one, for the notices of what the modules carry:
+
+```
+Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
+TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
+NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
+```
+
+The shell gives a tile to each package it is told of. Add the package's folder to the list in `src/PegasiOS/Shell/PhoneShell.cs`:
+
+```csharp
+private static readonly string[] s_packages = ["Apps/TaskManager", "Apps/Laps"];
+```
+
+`make run` builds the kernel and boots it. The Laps tile comes after Tasks. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
+
+```
+[PegasiOS] screen Laps
+[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 198 ms
+[PegasiOS] app Laps: started in 37 ms
+[Laps] lap 1 at 0:07.3
+[Laps] lap 2 at 0:08.9
+[Laps] lap 3 at 0:10.2
+```
+
+The kernel's own build compiles no app: the built package is a part of the repository. Commit `src/PegasiOS/Resources/Apps/Laps/` with the sources, each time `make apps` changed it.
+
+`scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
+
+```bash
+python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-76 sleep=0.4 tap sleep=4 \
+    move=-174,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+    move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
+```
+
+## How the code runs
+
+An app never runs on its own. The system calls it, and each call returns:
+
+- `Start` runs once, when the app's tile is opened for the first time. It finds the elements it will change, says which events and timers it answers, and fills the screen.
+- After that the system runs what `Start` gave it: the action of `App.On` each time the layout raises that event, the action of `App.Every` on its period.
+- Between two calls the app keeps what its static fields hold, as `s_laps` here.
+
+What follows from it:
+
+- Return soon. The phone has one loop and waits for the call, so nothing else moves on the screen until it returns. A call that runs past 20 million instructions stops the app. That is a little over two seconds in the virtual machine.
+- A timer runs only while the app is on the screen, since the system calls no other app. One that came due several times while another screen was shown runs once when the app is back.
+- A timer runs for the first time one period after `App.Every`. Call the action yourself in `Start`, as `ShowUptime()` here, for a screen that is filled at once.
+- Back and Home leave the app where it is: opened again, it has kept its fields and its screen. An app the Task Manager ended, or one that stopped, starts again from `Start`.
+- An event of the layout the code gave no action for does nothing, and leaves a line in the log: `[Laps] the event 'clear' has no action`.
+
+## The screen
+
+A layout is a `Screen` whose elements are stacked from top to bottom:
+
+| Element | Attributes | Event | What the code does with it |
+|---|---|---|---|
+| `Screen`, the root | `title` | | |
+| `Label` | `id`, `text`, `color` (`text` or `dim`) | | `SetText` |
+| `Button` | `id`, `text` | `onClick` | `SetText` |
+| `Card`, of `Row` elements | | | |
+| `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
+| `ListBox` | `id`, `rows` (how many it shows, 4 when left out) | `onChange` | `SetItems`, `SelectedIndex` |
+| `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
+
+A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
+
+`App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
+
+- `SetText(text)` sets what a `Label` or a `Button` says, or the value of a `Row`.
+- `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right.
+- `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
+
+`onChange` is raised when a tap selects another row. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
+
+The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
+
+```
+Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
+```
+
+## The system's interfaces
+
+Everything an app does outside its own code goes through the classes of `PegasiOS.Sdk`. `App` and `Element` are every app's. Each of the others stands for an interface of the system, which the manifest has to ask for:
+
+| Class | `Uses interface` | What it gives |
+|---|---|---|
+| `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)` |
+| `Phone` | `system` | `Uptime`: milliseconds since the phone started |
+| `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
+| `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
+
+`Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
+
+An interface is a permission. The list in the manifest is everything the app can reach outside its own screen, and anyone can read it before running the app. Code that calls a class whose interface the manifest does not name is not loaded. Without its `Uses` line, Laps has this in place of its screen, where the last words name the function it was refused, `uptime` of `system`:
+
+```
+Not loaded: The module could not be loaded: The imported Function was not provided by the environment: cm32p2|pegasi:os/system@0.1.uptime [] -> [(i32)]
+```
+
+A manifest that asks for an interface the system does not have is not loaded either:
+
+```
+Not loaded: The system has no interface named 'camera'.
+```
+
+The screen has room for four lines of a reason. The log has all of it, after `[PegasiOS] app Laps:`.
+
+## What there is of .NET
+
+The code is C# with .NET's own types: `string`, `List<T>`, `Dictionary<TKey, TValue>`, LINQ, exceptions, lambdas, string interpolation, `Random`, and a garbage collector. NetWasm compiles it ahead of time into one module, which carries what the app uses of the library and of the runtime, and nothing more.
+
+So an app weighs what it calls, and a larger module takes longer to open:
+
+| App | Module |
+|---|---|
+| one that sets a text and writes a line in the log | 19 KB |
+| Laps | 66 KB |
+| the Task Manager | 74 KB |
+| an app with one LINQ query over an array | 90 KB |
+| an app with one call to `Regex.IsMatch` | 376 KB |
+
+Part of .NET is not there, because a module has nothing under it but the system's interfaces:
+
+| What | What happens |
+|---|---|
+| The time: `DateTime.Now`, `Environment.TickCount64`, `Stopwatch` | throws when it is called. Use `Phone.Uptime` |
+| A thread: `new Thread(...).Start()` | throws when it is called |
+| `Thread.Sleep` | a build error, `NW1009` |
+| The console and files: `Console.WriteLine`, `File.Exists` | throws when it is called. Use `App.Log` for a line in the log |
+| Reflection that looks members up: `typeof(T).GetMethods()` | throws when it is called |
+| Unsafe code | a build error, `CS0227`: an app's project compiles with it off |
+
+What throws does so with an exception the code can catch, a `PlatformNotSupportedException` for a thread. Not caught, it stops the app, and the log has what the exception said. This is what Laps leaves there with a thread started in `OnLap`:
+
+```
+[Laps] not caught: Thread creation is not supported on this NetWasm platform.
+[PegasiOS] app Laps: Stopped: run: the module threw an exception it did not catch.
+```
+
+A member NetWasm does not have at all stops the build: an app's project turns the warning NetWasm gives for it, `NW1016`, into an error, so that the code does not fail on the phone later.
+
+NetWasm is not at its version 1.0. Its own pages say what it has: [its limitations](https://github.com/zion-sati/netwasm/blob/main/docs/LIMITATIONS.md) and [its support status](https://github.com/zion-sati/netwasm/blob/main/docs/support-status.md).
+
+## When an app stops
+
+An app that goes wrong is stopped, and the phone goes on. Its last picture stays, with the reason under it and in the log, and opening it again starts it again from `Start`.
+
+| What happened | What the screen says |
+|---|---|
+| An exception the code did not catch | `Stopped: run: the module threw an exception it did not catch.` The log has the exception's message on the line before |
+| A call that ran too long | `Stopped: run: the call ran past the 20000000 instructions one may run.` |
+| An element the layout does not have | `Stopped: start: app.find: the layout has no element with the id 'total'.` |
+| A property an element does not have, here the rows of a `Label` | `Stopped: run: app.set-items: Label 'status' has no items.` |
+
+The word after `Stopped:` is where it happened: `start`, or `run` for an event or a timer.
+
+An app has 4 MiB of memory. Past it the code gets an `OutOfMemoryException`, which stops the app like any other exception when nothing catches it.
+
+The other limits are far from what a screen needs, and going past one stops the app too:
+
+| Limit | |
+|---|---|
+| Events an app answers | 64 |
+| Timers | 8 |
+| A text given to the system | 4096 bytes |
+| The rows of a list | 1024 |
+
+## Not there yet
+
+- A list that scrolls, and text typed into an app.
+- The date and the time of day: an app has the up time only.
+- Files, the network and anything an app would keep between two boots: the system has no interface for them.
+- Work while another screen is shown: an app that is not on the screen waits.
+- Packages installed while the phone runs: an app is a part of the kernel's image.
+
+## Summary
+
+| Task | Call |
+|---|---|
+| Find an element of the layout | `App.Find("id")` |
+| Set a text | `element.SetText(text)` |
+| Fill a list | `element.SetItems(rows)` |
+| Read or set the selected row | `element.SelectedIndex` |
+| Answer an event of the layout | `App.On("name", action)` |
+| Run an action on a period | `App.Every(milliseconds, action)` |
+| Write a line in the log | `App.Log(text)` |
+| Read the up time | `Phone.Uptime` |
+| Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
+| List what the phone runs | `Processes.All()` |
+| End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |
