@@ -28,6 +28,23 @@ internal abstract class AppElement
         set => throw Missing("selectedIndex");
     }
 
+    /// <summary>Whether a switch is on. Setting it raises no event.</summary>
+    public virtual bool IsChecked
+    {
+        get => throw Missing("checked state");
+        set => throw Missing("checked state");
+    }
+
+    /// <summary>
+    /// Where the knob of a slider is, from 0 to its maximum. A value outside is brought back
+    /// to the nearest. Setting it raises no event.
+    /// </summary>
+    public virtual int Value
+    {
+        get => throw Missing("value");
+        set => throw Missing("value");
+    }
+
     /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
     public virtual PadButtons HeldButtons => throw Missing("buttons");
 
@@ -37,8 +54,14 @@ internal abstract class AppElement
         Kind = kind;
     }
 
-    /// <summary>Sets what a label or a button says, or the right side of a row.</summary>
+    /// <summary>Sets what a label or a button says, the right side of a row, or what a text box holds.</summary>
     public virtual void SetText(string text)
+    {
+        throw Missing("text");
+    }
+
+    /// <summary>What <see cref="SetText"/> sets, as it is now: in a text box, what was typed.</summary>
+    public virtual string GetText()
     {
         throw Missing("text");
     }

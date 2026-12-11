@@ -18,9 +18,14 @@ namespace PegasiOS.Shell.Layout;
 /// <item>Screen, the root: title. Its elements are stacked top to bottom.</item>
 /// <item>Label: id, text, color ("text", the default, or "dim").</item>
 /// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal Stack.</item>
-/// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).</item>
+/// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).
+/// A Row can hold a Switch, on its right in place of its text: it then has a label only.</item>
+/// <item>Switch, in a Row: id, checked ("true" or "false", the default), onChange (a tap turned it).</item>
+/// <item>Slider, from 0 to 100: id, value (where its knob starts, 0 by default), onChange (the finger moved the knob).</item>
 /// <item>ListBox: id, rows (how many it shows, 4 by default), onChange (a tap selected another row).</item>
 /// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
+/// <item>AuraButton, a button of the UI kit as Aura draws it: id, text, onClick.</item>
+/// <item>TextBox, the UI kit's, which a keyboard types in: id, text (what it holds at first), onEnter.</item>
 /// <item>Wasm4, the screen of a WASM-4 console: id, cartridge (the file of the app's package the
 /// console runs), scale (how many pixels of the panel a pixel of the console takes each way: the
 /// most the screen has room for by default). It is centered.</item>
@@ -33,6 +38,13 @@ internal static class LayoutLoader
 {
     private const int ButtonHeight = 88;
     private const int ButtonPadding = 24;
+
+    /// <summary>The heights of the kit's own components, which its skin is drawn for.</summary>
+    private const int AuraButtonHeight = 72;
+    private const int TextBoxHeight = 48;
+
+    /// <summary>Space between a row's switch and the right edge of its card.</summary>
+    private const int AccessoryPadding = 20;
     private const int DefaultSpacing = 24;
     private const int DefaultListRows = 4;
 
@@ -91,8 +103,16 @@ internal static class LayoutLoader
                 return BuildButton(element, layout, shares);
             case "Card":
                 return BuildCard(element, layout);
+            case "Switch":
+                throw layout.Error("<Switch> is not in a <Row>: a Switch sits on the right of a Row of a Card.");
+            case "Slider":
+                return BuildSlider(element, layout);
             case "ListBox":
                 return BuildList(element, layout);
+            case "AuraButton":
+                return BuildAuraButton(element, layout);
+            case "TextBox":
+                return BuildTextBox(element, layout);
             case "Wasm4":
                 return BuildWasm4(element, layout);
             case "GamePad":
@@ -154,6 +174,7 @@ internal static class LayoutLoader
         CheckAttributes(element, layout);
 
         List<ListRow> rows = [];
+        List<Switch?> switches = [];
         foreach (NanoXMLNode child in element.SubNodes)
         {
             if (child.Name != "Row")
@@ -163,27 +184,155 @@ internal static class LayoutLoader
 
             CheckAttributes(child, layout, "id", "label", "text");
             string label = Attribute(child, "label") ?? throw layout.Error("<Row> has no label.");
-            ListRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
+            string? id = Attribute(child, "id");
+            string? text = Attribute(child, "text");
+
+            NanoXMLNode? accessory = RowSwitch(child, layout);
+            if (accessory is not null && (id is not null || text is not null))
+            {
+                throw layout.Error("a <Row> with a <Switch> has a label only: the switch is in the place of its text, and the id goes on the switch.");
+            }
+
+            ListRow row = new(label, text ?? string.Empty, 0, 0, layout.ContentWidth);
             layout.AddPlacedControl(row);
             rows.Add(row);
+            switches.Add(accessory is null ? null : BuildSwitch(accessory, layout));
 
-            string? id = Attribute(child, "id");
             if (id is not null)
             {
                 layout.Register(new RowElement(id, row));
             }
         }
 
-        // The rows are the card's children, which places them: the layout owns them only until
-        // the card does.
+        // The rows and their switches are the card's children, which places them: the layout
+        // owns them only until the card does.
         Card card = Card.OfRows(layout.ContentWidth, rows.ToArray());
-        foreach (ListRow row in rows)
+        for (int i = 0; i < rows.Count; i++)
         {
-            layout.Controls.Remove(row);
+            layout.Controls.Remove(rows[i]);
+
+            Switch? control = switches[i];
+            if (control is not null)
+            {
+                card.AddAccessory(rows[i], control, AccessoryPadding);
+                layout.Controls.Remove(control);
+            }
         }
 
         ControlNode node = layout.AddControl(card);
         node.HorizontalAlignment = Alignment.Stretch;
+        return node;
+    }
+
+    /// <summary>The Switch a Row holds, null when it holds nothing.</summary>
+    private static NanoXMLNode? RowSwitch(NanoXMLNode row, AppLayout layout)
+    {
+        NanoXMLNode? found = null;
+        foreach (NanoXMLNode child in row.SubNodes)
+        {
+            if (child.Name != "Switch")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Row>: a Row holds a Switch, or nothing.");
+            }
+
+            if (found is not null)
+            {
+                throw layout.Error("a <Row> holds one <Switch> at most.");
+            }
+
+            found = child;
+        }
+
+        return found;
+    }
+
+    private static Switch BuildSwitch(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "checked", "onChange");
+
+        Switch control = new(0, 0, Flag(element, "checked", layout))
+        {
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        layout.AddPlacedControl(control);
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new SwitchElement(id, control));
+        }
+
+        return control;
+    }
+
+    private static ControlNode BuildSlider(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "value", "onChange");
+
+        int value = Number(element, "value", 0, layout);
+        if (value > TouchSlider.Maximum)
+        {
+            throw layout.Error($"value=\"{value}\": a <Slider> goes from 0 to {TouchSlider.Maximum}.");
+        }
+
+        TouchSlider slider = new(0, 0, layout.ContentWidth)
+        {
+            Value = value,
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        ControlNode node = layout.AddControl(slider);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new SliderElement(id, slider));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildAuraButton(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "text", "onClick");
+
+        Button button = new(Attribute(element, "text") ?? string.Empty, 0, 0, layout.ContentWidth, AuraButtonHeight)
+        {
+            Click = layout.Handler(Attribute(element, "onClick"))
+        };
+
+        ControlNode node = layout.AddControl(button);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new AuraButtonElement(id, button));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildTextBox(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "text", "onEnter");
+
+        TextBox box = new(0, 0, layout.ContentWidth, TextBoxHeight, Attribute(element, "text") ?? string.Empty)
+        {
+            Enter = layout.Handler(Attribute(element, "onEnter"))
+        };
+
+        ControlNode node = layout.AddControl(box);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new TextBoxElement(id, box));
+        }
+
         return node;
     }
 
@@ -289,6 +438,21 @@ internal static class LayoutLoader
     private static string? Attribute(NanoXMLNode element, string name)
     {
         return element.GetAttribute(name)?.Value;
+    }
+
+    /// <summary>An attribute that is "true" or "false": false when the element does not have it.</summary>
+    private static bool Flag(NanoXMLNode element, string name, AppLayout layout)
+    {
+        string value = Attribute(element, name) ?? "false";
+        switch (value)
+        {
+            case "true":
+                return true;
+            case "false":
+                return false;
+            default:
+                throw layout.Error($"{name}=\"{value}\" is neither true nor false.");
+        }
     }
 
     private static int Number(NanoXMLNode element, string name, int byDefault, AppLayout layout)

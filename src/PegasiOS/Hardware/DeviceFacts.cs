@@ -1,60 +1,46 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
-using System.Collections.Generic;
+using System;
 using Cosmos.Kernel.HAL.Devices.Storage;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Storage;
+using PegasiOS.Apps;
 using Sys = Cosmos.Kernel.System;
 
 namespace PegasiOS.Hardware;
 
-/// <summary>One line of the device card: what it is and what the kernel found.</summary>
-internal readonly struct DeviceFact
-{
-    public string Label { get; }
-
-    public string Value { get; }
-
-    public DeviceFact(string label, string value)
-    {
-        Label = label;
-        Value = value;
-    }
-}
-
 /// <summary>
 /// What the running kernel sees of the machine. Every value is read from the
-/// kernel at boot, none is copied from the PinePhone's data sheet: the card
-/// shows what was found, so it tells a wrong VM setup from a right one.
+/// kernel at boot, none is copied from the PinePhone's data sheet: an app that
+/// shows them shows what was found, so it tells a wrong VM setup from a right one.
 /// </summary>
 internal static class DeviceFacts
 {
     private const ulong BytesPerMegabyte = 1024UL * 1024UL;
-    private const ulong BytesPerGigabyte = 1024UL * 1024UL * 1024UL;
 
-    public static DeviceFact[] Read(Canvas canvas)
+    public static PhoneFacts Read(Canvas canvas)
     {
-        List<DeviceFact> facts = new(6);
-
         DisplayDevice? display = DisplayManager.Primary;
-        string panel = canvas.Width + "x" + canvas.Height;
-        facts.Add(new DeviceFact("Display", display is null ? panel : panel + " " + display.Name));
-
-        uint cpus = SchedulerDiagnostics.CpuCount;
-        facts.Add(new DeviceFact("CPU", cpus + (cpus == 1 ? " core online" : " cores online")));
-
-        facts.Add(new DeviceFact("Memory", (MemoryDiagnostics.RamSizeBytes / BytesPerMegabyte) + " MB"));
-
         IBlockDevice? disk = StorageManager.PrimaryDevice;
-        facts.Add(new DeviceFact("Storage", disk is null
-            ? "none"
-            : disk.Name + " " + (disk.BlockCount * disk.BlockSize / BytesPerGigabyte) + " GB"));
 
-        facts.Add(new DeviceFact("Touch", FindPointer() ?? "none"));
-        facts.Add(new DeviceFact("Kernel", "Cosmos " + Sys.Kernel.VersionString));
+        return new PhoneFacts
+        {
+            PanelWidth = canvas.Width,
+            PanelHeight = canvas.Height,
+            Display = display?.Name ?? string.Empty,
+            Cores = (int)SchedulerDiagnostics.CpuCount,
+            RamMegabytes = Megabytes(MemoryDiagnostics.RamSizeBytes),
+            Disk = disk?.Name ?? string.Empty,
+            DiskMegabytes = disk is null ? 0 : Megabytes(disk.BlockCount * disk.BlockSize),
+            Pointer = FindPointer() ?? string.Empty,
+            Kernel = "Cosmos " + Sys.Kernel.VersionString
+        };
+    }
 
-        return facts.ToArray();
+    private static int Megabytes(ulong bytes)
+    {
+        return (int)Math.Min(bytes / BytesPerMegabyte, int.MaxValue);
     }
 
     /// <summary>The name of the first pointer a driver published, or null without one.</summary>

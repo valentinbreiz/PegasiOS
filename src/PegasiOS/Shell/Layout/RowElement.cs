@@ -19,4 +19,9 @@ internal sealed class RowElement : AppElement
     {
         _row.Value = text;
     }
+
+    public override string GetText()
+    {
+        return _row.Value;
+    }
 }

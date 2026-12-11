@@ -55,6 +55,9 @@ internal sealed class WasmApp
     private readonly Action<string> _log;
     private readonly IWasmInstance _instance;
 
+    /// <summary>Writes what a function of the "app" interface returns into the app's memory.</summary>
+    private readonly AppWriter _writer = new();
+
     /// <summary>The elements the module found, in the order it found them: its number for one is its place here, from 1.</summary>
     private readonly List<AppElement> _elements = [];
 
@@ -77,27 +80,27 @@ internal sealed class WasmApp
     /// <param name="view">The app's layout.</param>
     /// <param name="interfaces">The names of the interfaces of the system the app was granted.</param>
     /// <param name="processes">The phone's processes.</param>
+    /// <param name="facts">What the kernel found of the machine.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
     /// <exception cref="WasmException">
     /// The module is not valid, imports a function no interface it was granted has, starts with
     /// more memory than an app may have, or its runtime failed to set itself up.
     /// </exception>
     /// <exception cref="System.IO.InvalidDataException">The system has no interface of one of those names.</exception>
-    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, ProcessTable processes, Action<string> log)
+    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, ProcessTable processes, PhoneFacts facts, Action<string> log)
     {
         _view = view;
         _log = log;
 
-        AppWriter writer = new();
         WasmImports[] imports = new WasmImports[interfaces.Count + 1];
         imports[0] = CreateInterface();
         for (int i = 0; i < interfaces.Count; i++)
         {
-            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, writer, Element);
+            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, facts, _writer, Element);
         }
 
         _instance = engine.Instantiate(module, s_options, imports);
-        writer.Bind(_instance);
+        _writer.Bind(_instance);
         _instance.Call(AppAbi.Initialize);
     }
 
@@ -196,9 +199,14 @@ internal sealed class WasmApp
         WasmImports imports = new(AppAbi.Interface(InterfaceName));
         imports.AddFunction("find", 2, Find);
         imports.AddAction("set-text", 3, SetText);
+        imports.AddAction("text", 2, GetText);
         imports.AddAction("set-items", 3, SetItems);
         imports.AddFunction("selected-index", 1, GetSelectedIndex);
         imports.AddAction("select", 2, Select);
+        imports.AddFunction("checked", 1, GetChecked);
+        imports.AddAction("set-checked", 2, SetChecked);
+        imports.AddFunction("value", 1, GetValue);
+        imports.AddAction("set-value", 2, SetValue);
         imports.AddAction("on", 3, On);
         imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
@@ -247,6 +255,24 @@ internal sealed class WasmApp
         return 0;
     }
 
+    /// <summary>text(element, result): what the element says or holds. The text's address and its length are written at "result".</summary>
+    private int GetText(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.text");
+        string text;
+        try
+        {
+            text = element.GetText();
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.text: {ex.Message}");
+        }
+
+        _writer.WriteText(arguments[1], text, "app.text");
+        return 0;
+    }
+
     /// <summary>set-items(element, items, count): the rows of a list.</summary>
     private int SetItems(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
@@ -289,6 +315,66 @@ internal sealed class WasmApp
         catch (AppException ex)
         {
             throw new WasmException($"app.select: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>checked(element): 1 when a switch is on, 0 when it is off.</summary>
+    private int GetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.checked");
+        try
+        {
+            return element.IsChecked ? 1 : 0;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.checked: {ex.Message}");
+        }
+    }
+
+    /// <summary>set-checked(element, state): turns a switch on, or off with 0.</summary>
+    private int SetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-checked");
+        try
+        {
+            element.IsChecked = arguments[1] != 0;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-checked: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>value(element): where the knob of a slider is.</summary>
+    private int GetValue(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.value");
+        try
+        {
+            return element.Value;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.value: {ex.Message}");
+        }
+    }
+
+    /// <summary>set-value(element, value): moves the knob of a slider.</summary>
+    private int SetValue(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-value");
+        try
+        {
+            element.Value = arguments[1];
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-value: {ex.Message}");
         }
 
         return 0;

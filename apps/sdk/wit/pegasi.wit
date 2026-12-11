@@ -10,8 +10,12 @@ interface app {
   /// have stops the app.
   find: func(id: string) -> u32;
 
-  /// What a Label or a Button says, or the value on the right of a Row.
+  /// What a Label, a Button or an AuraButton says, the value on the right of a Row, or the
+  /// text a TextBox holds.
   set-text: func(element: u32, text: string);
+
+  /// What set-text sets, as it is now: in a TextBox, what was typed.
+  text: func(element: u32) -> string;
 
   /// The rows of a ListBox. In a row, a tab separates the title, on the left, from the
   /// detail, on the right. It clears the selection.
@@ -22,6 +26,19 @@ interface app {
 
   /// Selects a row of a ListBox, or none with -1. It raises no event.
   select: func(element: u32, index: s32);
+
+  /// Whether a Switch is on.
+  checked: func(element: u32) -> bool;
+
+  /// Turns a Switch on or off. It raises no event.
+  set-checked: func(element: u32, state: bool);
+
+  /// Where the knob of a Slider is, from 0 to 100.
+  value: func(element: u32) -> s32;
+
+  /// Moves the knob of a Slider. A value outside 0 to 100 is brought back to the nearest.
+  /// It raises no event.
+  set-value: func(element: u32, value: s32);
 
   /// Runs an action of the app each time its layout raises that event (onClick="endTask").
   /// An action is a number of the app's own, which "run" is called with.
@@ -50,10 +67,46 @@ interface app {
   buttons: func(element: u32) -> pad-buttons;
 }
 
-/// The phone as a whole.
+/// The phone as a whole: its clock, and what the kernel found of the machine when it started.
 interface system {
+  /// The panel the phone draws on.
+  record panel-info {
+    /// Its width, in pixels.
+    width: u32,
+    /// Its height, in pixels.
+    height: u32,
+    /// The display that drives it, as its driver names it. Empty when the kernel found none.
+    display: string,
+  }
+
+  /// A disk of the phone.
+  record disk-info {
+    /// The disk, as its driver names it. Empty when the kernel found none.
+    name: string,
+    /// Its size, in megabytes.
+    megabytes: u32,
+  }
+
   /// Milliseconds since the kernel started. It wraps after 49 days.
   uptime: func() -> u32;
+
+  /// The panel the phone draws on.
+  panel: func() -> panel-info;
+
+  /// How many cores of the processor are online.
+  cores: func() -> u32;
+
+  /// The machine's memory, in megabytes.
+  ram: func() -> u32;
+
+  /// The phone's storage: the first disk the kernel found.
+  disk: func() -> disk-info;
+
+  /// What stands for the finger, as its driver names it. Empty when the kernel found none.
+  pointer: func() -> string;
+
+  /// The kernel the phone runs on, with its version.
+  kernel: func() -> string;
 }
 
 /// The kernel's page allocator and its collector, in figures.

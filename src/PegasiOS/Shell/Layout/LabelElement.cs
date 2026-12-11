@@ -19,4 +19,9 @@ internal sealed class LabelElement : AppElement
     {
         _label.Text = text;
     }
+
+    public override string GetText()
+    {
+        return _label.Text;
+    }
 }

@@ -7,7 +7,7 @@ using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using PegasiOS.Hardware;
+using PegasiOS.Apps;
 using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
 using PegasiOS.Shell.Screens;
@@ -26,8 +26,11 @@ internal sealed class PhoneShell
     private const int RingThickness = 3;
     private const int PressedRingThickness = 8;
 
-    /// <summary>The folders under Resources/ of the apps that come as packages, in the order of their tiles.</summary>
-    private static readonly string[] s_packages = ["Apps/CosmicInw4ders", "Apps/TaskManager"];
+    /// <summary>
+    /// The folders under Resources/ of the phone's apps, in the order of their tiles. Every
+    /// tile opens a package: the shell has no screen of its own but Home.
+    /// </summary>
+    private static readonly string[] s_packages = ["Apps/About", "Apps/Controls", "Apps/CosmicInw4ders", "Apps/TaskManager"];
 
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
@@ -55,13 +58,17 @@ internal sealed class PhoneShell
     /// <summary>The phone's processes: the shell, and each app whose code is loaded.</summary>
     public ProcessTable Processes { get; } = new();
 
+    /// <summary>What the kernel found of the machine, for the apps that ask the system.</summary>
+    public PhoneFacts Facts { get; }
+
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, DeviceFact[] facts)
+    public PhoneShell(Canvas canvas, PhoneFacts facts)
     {
         _canvas = canvas;
         Width = canvas.Width;
         Height = canvas.Height;
+        Facts = facts;
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
@@ -71,13 +78,8 @@ internal sealed class PhoneShell
         };
         Gui.BottomInset = NavigationBar.BarHeight;
 
-        List<Screen> apps =
-        [
-            new AboutScreen(this, facts),
-            new ControlsScreen(this)
-        ];
-
-        // The apps that come as packages. One whose manifest cannot be read gets no tile.
+        // One whose manifest cannot be read gets no tile.
+        List<Screen> apps = [];
         foreach (string package in s_packages)
         {
             AppScreen? app = AppScreen.Create(this, package);

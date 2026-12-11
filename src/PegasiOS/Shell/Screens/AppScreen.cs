@@ -143,7 +143,7 @@ internal sealed class AppScreen : Screen
 
             WasmModule module = _package.ReadModule();
             long start = Stopwatch.GetTimestamp();
-            WasmApp app = new(_engine, module, layout, _package.Interfaces, Shell.Processes, WriteLine);
+            WasmApp app = new(_engine, module, layout, _package.Interfaces, Shell.Processes, Shell.Facts, WriteLine);
             long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
             // The app is whole: its layout goes on the screen.

@@ -23,4 +23,9 @@ internal sealed class ButtonElement : AppElement
             _button.MarkDirty();
         }
     }
+
+    public override string GetText()
+    {
+        return _button.Text;
+    }
 }

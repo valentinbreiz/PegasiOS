@@ -184,16 +184,18 @@ internal static class Program
 `make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package where the kernel embeds it, `src/PegasiOS/Resources/Apps/<Name>/`. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last one, for the notices of what the modules carry:
 
 ```
+About: main.wasm 35113 bytes, About.xml main.wasm package.xml
+Controls: main.wasm 38043 bytes, Controls.xml main.wasm package.xml
 CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
 Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
 TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
 NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 ```
 
-The shell gives a tile to each package it is told of. Add the package's folder to the list in `src/PegasiOS/Shell/PhoneShell.cs`:
+The shell gives a tile to each package it is told of, and has no other: the phone's own apps are in that list too. Add the package's folder to it, in `src/PegasiOS/Shell/PhoneShell.cs`:
 
 ```csharp
-private static readonly string[] s_packages = ["Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
+private static readonly string[] s_packages = ["Apps/About", "Apps/Controls", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
 ```
 
 `make run` builds the kernel and boots it. The Laps tile comes after Tasks. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
@@ -244,23 +246,34 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 | `Button` | `id`, `text` | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
+| `Switch`, in a `Row` | `id`, `checked` (`true` or `false`, off when left out) | `onChange` | `Checked` |
+| `Slider` | `id`, `value` (where its knob starts, from 0 to 100) | `onChange` | `Value` |
 | `ListBox` | `id`, `rows` (how many it shows, 4 when left out) | `onChange` | `SetItems`, `SelectedIndex` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
+| `AuraButton` | `id`, `text` | `onClick` | `SetText` |
+| `TextBox` | `id`, `text` (what it holds at first) | `onEnter` | `GetText`, `SetText` |
 | `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
 | `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
+A `Switch` sits on the right of a `Row`, in place of its text: `<Row label="Sound"><Switch id="sound" onChange="soundChanged" /></Row>`. Such a row has a label and nothing else. An `AuraButton` and a `TextBox` are a button and a text box of Aura's UI kit, with the kit's own look. A `TextBox` takes the keys of a keyboard on the dock: the phone has no keyboard on its screen yet.
+
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
-- `SetText(text)` sets what a `Label` or a `Button` says, or the value of a `Row`.
+- `SetText(text)` sets what a `Label`, a `Button` or an `AuraButton` says, the value of a `Row`, or the text a `TextBox` holds.
+- `GetText()` gives the same text back as it is now: in a `TextBox`, what was typed.
 - `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right.
 - `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
+- `Checked` is whether a `Switch` is on. Setting it raises no event.
+- `Value` is where the knob of a `Slider` is, from 0 to 100. Setting it raises no event, and a value outside is brought back to the nearest.
 - `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
-`onChange` is raised when a tap selects another row. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
+An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, when a tap turns a `Switch`, and each time the finger moves the knob of a `Slider` to another value. `onEnter` is raised by the Enter key in a `TextBox`. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
 
-The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
+`apps/Controls/` has a switch, a slider, a button and the kit's two components at work, in 59 lines.
+
+The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Switch` that is not in a `Row`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
 
 ```
 Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
@@ -290,11 +303,13 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)` |
 | `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
-| `Phone` | `system` | `Uptime`: milliseconds since the phone started |
+| `Phone` | `system` | `Uptime`, milliseconds since the phone started, and what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel` |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
+
+`Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger. About, in `apps/About/`, reads all of them.
 
 An interface is a permission. The list in the manifest is everything the app can reach outside its own screen, and anyone can read it before running the app. Code that calls a class whose interface the manifest does not name is not loaded. Without its `Uses` line, Laps has this in place of its screen, where the last words name the function it was refused, `uptime` of `system`:
 
@@ -319,7 +334,9 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | App | Module |
 |---|---|
 | one that sets a text and writes a line in the log | 19 KB |
+| About | 35 KB |
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
+| Controls | 38 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
 | an app with one LINQ query over an array | 90 KB |
@@ -374,7 +391,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 ## Not there yet
 
-- A list that scrolls, and text typed into an app.
+- A list that scrolls, and a keyboard on the screen: a `TextBox` takes the keys of a keyboard on the dock.
 - The date and the time of day: an app has the up time only.
 - Files, the network and anything an app would keep between two boots: the system has no interface for them.
 - Work while another screen is shown: an app that is not on the screen waits.
@@ -386,14 +403,18 @@ The other limits are far from what a screen needs, and going past one stops the 
 |---|---|
 | Find an element of the layout | `App.Find("id")` |
 | Set a text | `element.SetText(text)` |
+| Read a text, as what was typed in a text box | `element.GetText()` |
 | Fill a list | `element.SetItems(rows)` |
 | Read or set the selected row | `element.SelectedIndex` |
+| Read or set a switch | `element.Checked` |
+| Read or move a slider's knob | `element.Value` |
 | Answer an event of the layout | `App.On("name", action)` |
 | Run an action on a period | `App.Every(milliseconds, action)` |
 | Write a line in the log | `App.Log(text)` |
 | Read the buttons held on a gamepad | `element.Buttons` |
 | Run frames of a cartridge | `element.RunFrames(frames, buttons)` |
 | Read the up time | `Phone.Uptime` |
+| Read what the system found of the machine | `Phone.Panel`, `Phone.Cores`, `Phone.Ram`, `Phone.Disk`, `Phone.Pointer`, `Phone.Kernel` |
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
 | List what the phone runs | `Processes.All()` |
 | End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |

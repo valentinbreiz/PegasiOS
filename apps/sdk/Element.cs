@@ -19,6 +19,23 @@ public readonly struct Element
         set => AppImports.Select(_number, value);
     }
 
+    /// <summary>Whether a Switch is on. Setting it raises no event.</summary>
+    public bool Checked
+    {
+        get => AppImports.Checked(_number);
+        set => AppImports.SetChecked(_number, value);
+    }
+
+    /// <summary>
+    /// Where the knob of a Slider is, from 0 to 100. A value outside is brought back to the
+    /// nearest. Setting it raises no event.
+    /// </summary>
+    public int Value
+    {
+        get => AppImports.Value(_number);
+        set => AppImports.SetValue(_number, value);
+    }
+
     /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
     public PadButtons Buttons => AppImports.Buttons(_number);
 
@@ -27,10 +44,19 @@ public readonly struct Element
         _number = number;
     }
 
-    /// <summary>Sets what a Label or a Button says, or the value on the right of a Row.</summary>
+    /// <summary>
+    /// Sets what a Label, a Button or an AuraButton says, the value on the right of a Row, or
+    /// the text a TextBox holds.
+    /// </summary>
     public void SetText(string text)
     {
         AppImports.SetText(_number, text);
+    }
+
+    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextBox, what was typed.</summary>
+    public string GetText()
+    {
+        return AppImports.Text(_number);
     }
 
     /// <summary>
