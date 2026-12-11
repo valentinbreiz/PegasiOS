@@ -1,5 +1,0 @@
-<Project Sdk="NetWasm.Sdk">
-
-  <Import Project="../sdk/App.props" />
-
-</Project>

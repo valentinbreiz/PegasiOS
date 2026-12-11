@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Package name="Controls" displayName="Controls" version="1.0.0" author="PegasiOS"
-         description="The controls a layout can hold, each one working: a switch, a slider, a button, and a button and a text box of Aura's kit."
-         main="main.wasm" layout="Controls.xml" />

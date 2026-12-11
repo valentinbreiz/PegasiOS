@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/apps/">
     <Project Path="apps/About/About.csproj" />
-    <Project Path="apps/Controls/Controls.csproj" />
     <Project Path="apps/CosmicInw4ders/CosmicInw4ders.csproj" />
     <Project Path="apps/TaskManager/TaskManager.csproj" />
   </Folder>

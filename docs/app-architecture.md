@@ -84,7 +84,7 @@ Validation is what makes a module safe to run: it proves, before any of its code
 
 ## Opening an app
 
-When the phone starts, the shell reads the manifest of each package it is told of (`s_packages` in `PhoneShell.cs`) and gives each a tile. A package whose manifest cannot be read gets no tile and a line in the log. The phone's own apps are in that list like any other: About, Controls, the game and the Task Manager.
+When the phone starts, the shell reads the manifest of each package it is told of (`s_packages` in `PhoneShell.cs`) and gives each a tile. A package whose manifest cannot be read gets no tile and a line in the log. The phone's own apps are in that list like any other: About, the game and the Task Manager.
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
@@ -318,16 +318,16 @@ Measured on the Task Manager in the PinePhone virtual machine, which emulates th
 | Its memory | 320 KiB once started, 1.3 MiB at most |
 | A call of 20 million instructions | 2.3 s |
 
-On About and Controls, the two smallest apps of the phone, on Cosmos 3.0.97:
+On About, the smallest app of the phone, on Cosmos 3.0.97:
 
-| | About | Controls |
-|---|---|---|
-| The module | 35 KB, from 38 lines of C# | 38 KB, from 59 lines of C# |
-| Loading it, as the first module after a boot | 126 to 210 ms | 134 to 180 ms |
-| Loading it, after another module | 79 to 138 ms | 78 to 151 ms |
-| Its `start` | 39 to 52 ms as the first module, 5 to 6 ms after another | 36 to 37 ms as the first module, 3 to 4 ms after another |
+| | |
+|---|---|
+| The module | 35 KB, from 38 lines of C# |
+| Loading it, as the first module after a boot | 126 to 177 ms |
+| Loading it, after another module | 76 to 140 ms |
+| Its `start` | 39 to 49 ms as the first module, 5 to 7 ms after another |
 
-Both were screens the shell built when it started, and showed at once. As apps, the first one opened after a boot takes about a fifth of a second, its load and its start together, and one opened after another about a tenth. The phone boots in the same time as before: 7.2 to 7.5 s to the home screen, six boots each way.
+About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
 
 And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs: see [On Cosmos 3.0.97](#on-cosmos-3097).
 
@@ -348,8 +348,8 @@ And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel 
 The release `global.json` pins has a defect in its collector: it does not see an object whose type was built at runtime, and frees what only that object still holds. The engine has such objects, so the defect reaches whatever loads a module. Its fix is merged in Cosmos ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)) and is in no release yet. Until the pin moves, on that release:
 
 - A cartridge halts the kernel at the first collection after it is loaded: opening the game does, each time.
-- About, Controls and the Task Manager ran in each of four boots that opened the three, ended two from the Task Manager and opened them again, through 31 collections each.
-- One sequence halted the kernel in each of four boots. It opens an app and then packages made to fail, one after the other, and the halt is at the load of the fifth package's module, inside the engine. The tree before About and Controls became apps ran that sequence three times of three on the same release, with the same packages, and this tree built against Cosmos with the fix ran it three times of three.
+- About and the Task Manager ran in each of three boots that opened both, switched to About from the Task Manager, ended it and opened it again, through 23 collections each.
+- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 31 collections each. The same tree with a fourth app among the phone's own halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
 
 So on the pinned release a halt can come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next. Every tile of the phone opens an app, so nothing but Home is out of its reach until the pin moves.
 

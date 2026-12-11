@@ -30,7 +30,7 @@ internal sealed class PhoneShell
     /// The folders under Resources/ of the phone's apps, in the order of their tiles. Every
     /// tile opens a package: the shell has no screen of its own but Home.
     /// </summary>
-    private static readonly string[] s_packages = ["Apps/About", "Apps/Controls", "Apps/CosmicInw4ders", "Apps/TaskManager"];
+    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager"];
 
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;

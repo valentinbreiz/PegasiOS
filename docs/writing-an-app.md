@@ -185,7 +185,6 @@ internal static class Program
 
 ```
 About: main.wasm 35113 bytes, About.xml main.wasm package.xml
-Controls: main.wasm 38043 bytes, Controls.xml main.wasm package.xml
 CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
 Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
 TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
@@ -195,18 +194,18 @@ NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 The shell gives a tile to each package it is told of, and has no other: the phone's own apps are in that list too. Add the package's folder to it, in `src/PegasiOS/Shell/PhoneShell.cs`:
 
 ```csharp
-private static readonly string[] s_packages = ["Apps/About", "Apps/Controls", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
+private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
 ```
 
 `make run` builds the kernel and boots it. The Laps tile comes after Tasks. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
 
 ```
 [PegasiOS] screen Laps
-[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 198 ms
+[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 185 ms
 [PegasiOS] app Laps: started in 37 ms
 [Laps] lap 1 at 0:07.3
 [Laps] lap 2 at 0:08.9
-[Laps] lap 3 at 0:10.2
+[Laps] lap 3 at 0:10.3
 ```
 
 The kernel's own build compiles no app: the built package is a part of the repository. Commit `src/PegasiOS/Resources/Apps/Laps/` with the sources, each time `make apps` changed it.
@@ -214,8 +213,8 @@ The kernel's own build compiles no app: the built package is a part of the repos
 `scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-76 sleep=0.4 tap sleep=4 \
-    move=-174,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-76 sleep=0.4 tap sleep=4 \
+    move=74,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
     move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
 ```
 
@@ -270,8 +269,6 @@ A `Switch` sits on the right of a `Row`, in place of its text: `<Row label="Soun
 - `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
 An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, when a tap turns a `Switch`, and each time the finger moves the knob of a `Slider` to another value. `onEnter` is raised by the Enter key in a `TextBox`. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
-
-`apps/Controls/` has a switch, a slider, a button and the kit's two components at work, in 59 lines.
 
 The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Switch` that is not in a `Row`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
 
@@ -336,7 +333,6 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | one that sets a text and writes a line in the log | 19 KB |
 | About | 35 KB |
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
-| Controls | 38 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
 | an app with one LINQ query over an array | 90 KB |

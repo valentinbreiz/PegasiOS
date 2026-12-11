@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose four apps are WebAssembly modules: a game, a task manager, and the two that show the machine and the controls. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose three apps are WebAssembly modules: a game, a task manager, and one that shows what the kernel found of the machine. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -16,13 +16,13 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 - The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
-- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Controls has a switch, a slider and a button that work, Inw4ders is a game and Tasks a Task Manager.
+- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game and Tasks a Task Manager.
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
-- Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the four apps of the phone are built as anyone's would be. See [Apps](#apps).
+- Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the three apps of the phone are built as anyone's would be. See [Apps](#apps).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
-One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About, Controls and the Task Manager ran in every boot that opened and ended them, and one sequence of test packages halted the kernel each time. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
+One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About and the Task Manager ran in every boot that opened and ended them, but a build with one more app halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
 
@@ -47,13 +47,13 @@ The first build installs the Cosmos IL patcher of the pinned version under `.too
 
 QEMU opens two windows: the tall one is the phone's panel, the other is the firmware's framebuffer, where the boot log is drawn. Click the panel to give it the mouse, and press Ctrl+Alt+G to take it back. The kernel log is on the terminal.
 
-`scripts/vm-drive.py` boots the kernel without a window and plays steps on it (move the finger, tap, type a key, take a screenshot). It is how a change to the shell is checked. The finger starts at the center of the panel and `move` is relative, so this opens the Controls tile and saves what it shows:
+`scripts/vm-drive.py` boots the kernel without a window and plays steps on it (move the finger, tap, type a key, take a screenshot). It is how a change to the shell is checked. The finger starts at the center of the panel and `move` is relative, so this opens the About tile and saves what it shows:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-272 sleep=0.4 tap sleep=0.8 shot=controls
+python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-272 sleep=0.4 tap sleep=0.8 shot=about
 ```
 
-The shell and the apps write what they do on the serial line (`[PegasiOS] screen Controls`, `[Controls] taps 2`), which lands in `out/uart.log`.
+The shell and the apps write what they do on the serial line (`[PegasiOS] screen About`, `[TaskManager] end About`), which lands in `out/uart.log`.
 
 ## The skin
 
@@ -66,7 +66,7 @@ The shell's controls (the buttons, the switch, the slider, the tiles, the cards 
 
 `scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a control looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
 
-The kit's own components (the Aura button and the text box of the Controls app) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+The kit's own components (the `AuraButton` and the `TextBox` of a layout) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
 ## The game
 
@@ -131,12 +131,7 @@ Every app whose code is loaded is a process, and so is the shell. They all run o
 
 The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
 
-The two other tiles are apps of the same kind, and the two shortest to read:
-
-| App | What it shows | Its code |
-|---|---|---|
-| About, `apps/About/` | what the kernel found of the machine, which it asks the `system` interface for, and who the wallpaper is credited to | 38 lines of C#, a module of 35 KB |
-| Controls, `apps/Controls/` | the controls a layout can hold, each one working: a switch, a slider and a button, then a button and a text box as Aura's kit draws them. Its manifest asks for no interface | 59 lines of C#, a module of 38 KB |
+About is an app of the same kind, and the shortest to read: `apps/About/`, 38 lines of C# that make a module of 35 KB. It shows what the kernel found of the machine, which it asks the `system` interface for, and who the wallpaper is credited to.
 
 ### Writing an app
 
