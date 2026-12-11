@@ -184,6 +184,7 @@ internal static class Program
 `make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package where the kernel embeds it, `src/PegasiOS/Resources/Apps/<Name>/`. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last one, for the notices of what the modules carry:
 
 ```
+CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
 Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
 TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
 NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
@@ -192,7 +193,7 @@ NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 The shell gives a tile to each package it is told of. Add the package's folder to the list in `src/PegasiOS/Shell/PhoneShell.cs`:
 
 ```csharp
-private static readonly string[] s_packages = ["Apps/TaskManager", "Apps/Laps"];
+private static readonly string[] s_packages = ["Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
 ```
 
 `make run` builds the kernel and boots it. The Laps tile comes after Tasks. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
@@ -245,6 +246,8 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
 | `ListBox` | `id`, `rows` (how many it shows, 4 when left out) | `onChange` | `SetItems`, `SelectedIndex` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
+| `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
+| `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
@@ -253,6 +256,7 @@ A button takes the screen's width, or its share of a horizontal `Stack`. The scr
 - `SetText(text)` sets what a `Label` or a `Button` says, or the value of a `Row`.
 - `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right.
 - `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
+- `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
 `onChange` is raised when a tap selects another row. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
 
@@ -262,6 +266,22 @@ The loader refuses what it does not know, so that a mistyped name is not ignored
 Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
 ```
 
+## A game from another console
+
+An app can be a game console: the game is a cartridge for [WASM-4](https://wasm4.org), a WebAssembly module as its author built it, and the app's code is the console around it. `apps/CosmicInw4ders/` is one, in about 170 lines. What it takes:
+
+- The cartridge, a `.wasm` file in the app's folder. `make apps` validates it and puts it in the package.
+- A `Wasm4` in the layout, which names the cartridge: it is the console's screen, 160 by 160 pixels of the console, as large as the phone's screen has room for unless `scale` says otherwise. The system loads the cartridge when it builds the layout.
+- A `GamePad` in the layout: four directions and two action buttons, which a finger holds. On a keyboard they are the arrows, X or the space bar, and Z or C.
+- `<Uses interface="wasm4" />` in the manifest.
+
+The system runs the cartridge, and only when the code says so. `RunFrames(frames, buttons)` runs that many frames of it with those buttons held on the console's gamepad, then shows its screen:
+
+- A cartridge is written for 60 frames a second. A timer runs once a pass of the phone's loop at most, which is less often: count the frames that are due with `Phone.Uptime`, as `Program.cs` of the game does, and run them in one call.
+- One call runs six frames at most. More stops the app.
+- The buttons are `Wasm4Buttons`: `X`, `Z`, `Left`, `Right`, `Up`, `Down`. The gamepad gives `PadButtons`, with `A` and `B` for its two action buttons: the code says which is which.
+- A cartridge that stops, or takes more than 3,333,333 instructions over a frame, stops the app. What it traces goes to the log, after the app's name.
+
 ## The system's interfaces
 
 Everything an app does outside its own code goes through the classes of `PegasiOS.Sdk`. `App` and `Element` are every app's. Each of the others stands for an interface of the system, which the manifest has to ask for:
@@ -269,6 +289,7 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 | Class | `Uses interface` | What it gives |
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)` |
+| `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
 | `Phone` | `system` | `Uptime`: milliseconds since the phone started |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
@@ -298,6 +319,7 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | App | Module |
 |---|---|
 | one that sets a text and writes a line in the log | 19 KB |
+| the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
 | an app with one LINQ query over an array | 90 KB |
@@ -348,6 +370,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Timers | 8 |
 | A text given to the system | 4096 bytes |
 | The rows of a list | 1024 |
+| Frames of a cartridge in one call | 6 |
 
 ## Not there yet
 
@@ -368,6 +391,8 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Answer an event of the layout | `App.On("name", action)` |
 | Run an action on a period | `App.Every(milliseconds, action)` |
 | Write a line in the log | `App.Log(text)` |
+| Read the buttons held on a gamepad | `element.Buttons` |
+| Run frames of a cartridge | `element.RunFrames(frames, buttons)` |
 | Read the up time | `Phone.Uptime` |
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
 | List what the phone runs | `Processes.All()` |

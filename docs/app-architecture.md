@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module, which the kernel embeds in its image. This page follows one from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module, which the kernel embeds in its image. This page follows one from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -37,7 +37,7 @@ flowchart TB
         screen["AppScreen<br/>the app on the screen"]
         layout["AppLayout<br/>the shell's controls"]
         app["WasmApp<br/>the app interface, events, timers, limits"]
-        interfaces["system, memory, processes<br/>what the manifest names"]
+        interfaces["system, memory, processes, wasm4<br/>what the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -65,6 +65,7 @@ flowchart TB
 | `src/PegasiOS/Apps/Wasm/AppAbi.cs`, `WasmText.cs`, `AppWriter.cs` | the border: the names on a module, and how a text or a list crosses |
 | `src/PegasiOS/Apps/Wasm/AppInterfaces.cs` and the `*Interface.cs` files | the interfaces a manifest can ask for |
 | `src/PegasiOS/Processes/` | the phone's processes |
+| `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
 
 ## From the sources to the image
@@ -72,9 +73,9 @@ flowchart TB
 `make apps` goes through each folder of `apps/` that has a `package.xml`, in two steps:
 
 1. `dotnet publish` with [NetWasm](https://github.com/zion-sati/netwasm). It writes the C# of the system's interfaces from `pegasi.wit`, compiles the app with the SDK's classes, and links one module. The module carries what the app uses of a core library, of a runtime and of a garbage collector.
-2. `PegasiOS.WasmValidator` validates the module with the engine the kernel runs it in. A module that is not valid stops here.
+2. `PegasiOS.WasmValidator` validates the module with the engine the kernel runs it in, and the cartridges the app comes with: the other `.wasm` files of its folder. A module that is not valid stops here.
 
-The package is then written under `src/PegasiOS/Resources/Apps/<Name>/`: the module as `main.wasm`, the layout and the manifest. A build that fails leaves the package that was there. The packages are committed, so the kernel's own build needs neither NetWasm nor the SDK it asks for.
+The package is then written under `src/PegasiOS/Resources/Apps/<Name>/`: the module as `main.wasm`, the layout, the manifest and the cartridges. A build that fails leaves the package that was there. The packages are committed, so the kernel's own build needs neither NetWasm nor the SDK it asks for.
 
 The kernel's build embeds every file under `Resources/`. Before it does, it validates each one named `*.wasm` again, whatever put it there, and stops on one that is not valid.
 
@@ -86,7 +87,7 @@ When the phone starts, the shell reads the manifest of each package it is told o
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
-1. It builds the layout: the controls, and an element for each `id`.
+1. It builds the layout: the controls, and an element for each `id`. A `Wasm4` gets its console here, with the cartridge it names loaded in it.
 2. It reads the module from the image.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
@@ -100,7 +101,7 @@ An app that is loaded stays loaded when another screen is shown. It keeps its mo
 
 ## The contract
 
-`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares four interfaces (`app`, `system`, `memory`, `processes`) and one world, `program`, which imports the four and exports two functions. This is the world, without its comments:
+`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares five interfaces (`app`, `system`, `memory`, `processes`, `wasm4`) and one world, `program`, which imports the five and exports two functions. This is the world, without its comments:
 
 ```wit
 world program {
@@ -108,6 +109,7 @@ world program {
   import system;
   import memory;
   import processes;
+  import wasm4;
 
   export start: func();
   export run: func(action: u32);
@@ -133,6 +135,7 @@ A module knows numbers only. The other values cross the border laid out as the c
 | Value | How it crosses |
 |---|---|
 | a number, a boolean or a case of an enum, as an argument or a result | one 32-bit integer |
+| a set of flags, as the buttons held on a gamepad | one 32-bit integer, a bit for each flag |
 | a text | an address in the module's memory and a length in bytes, in UTF-8 |
 | a list | an address and a count |
 | a record | its fields one after the other. A process is 20 bytes: its id, the address and the length of its name, two bytes for `app` and `running`, its CPU time |
@@ -174,6 +177,7 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | `system` | the phone's up time | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
+| `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
 
 ## Calling the code
 
@@ -218,23 +222,71 @@ The module declares its own memory, and what it declares is not believed. The Ta
 
 An app also answers 64 events, has 8 timers and holds 256 elements at most.
 
+A cartridge is a module too, and no more trusted than the app it comes with. [A game console in an app](#a-game-console-in-an-app) has what holds it.
+
 An app is stopped by anything it cannot go on from:
 
 - a trap in its code;
 - an exception its code did not catch. The kernel sees only that one was thrown, so the SDK writes the exception's message to the log before it leaves the module;
 - a call past its budget;
 - a call the system refused: an element the layout does not have, a property an element does not have, an address outside the memory, a text too long;
+- a cartridge of its own that stopped;
 - an allocator that answers an address that is not room in the module's memory.
 
 A stopped app is never called again. Its screen keeps its last picture with `Stopped:` and the reason under it, its process ends, and the shell goes on. Opening the tile again loads it afresh.
 
 ## Processes
 
-Every app whose module is loaded is a process, and so are the shell and a cartridge of the game. `ProcessTable` lists them: the shell first, then the others in the order they started.
+Every app whose module is loaded is a process, and so is the shell. `ProcessTable` lists them: the shell first, then the others in the order they started. A cartridge has no process of its own: it runs inside a call of its app, and its time is the app's.
 
 They all run on the one loop, which tells the table where its time went. What a pass spends in the screen shown (its controls, its app's code, the drawing of its screen) is that app's. The rest of the pass is the shell's. The time the loop waits is nobody's.
 
 The `processes` interface reads that table and does two things to a process: end it and show it. The shell cannot be ended. An app that asks for its own end is running at that moment, and a module cannot be dropped under its own code: it goes once the call returns.
+
+## A game console in an app
+
+Cosmic Inw4ders is a game for [WASM-4](https://wasm4.org), a small console whose cartridges are WebAssembly modules. The phone runs the cartridge as its author built it, in an app that is the console around it.
+
+```mermaid
+flowchart LR
+    subgraph package["The package"]
+        code["main.wasm<br/>the app's code, in C#"]
+        cartridge["cosmic-inw4ders.wasm<br/>the cartridge"]
+    end
+    subgraph kernel["In the kernel"]
+        app["WasmApp"]
+        pad["GamePad<br/>a control of the shell"]
+        console["Wasm4Console<br/>the memory, the drawing functions"]
+        view["GameView<br/>the console's screen on the panel"]
+    end
+    code -->|runs in| app
+    cartridge -->|runs in| console
+    app -->|app.buttons| pad
+    app -->|wasm4.run| console
+    console --> view
+```
+
+Three things are in the app's package for it:
+
+- The cartridge, a `.wasm` file beside the app's own module.
+- Two elements in the layout: `<Wasm4 id="console" cartridge="cosmic-inw4ders.wasm" />`, the console's screen, and `<GamePad id="pad" a="X" b="Z" />`, four directions and two action buttons.
+- `<Uses interface="wasm4" />` in the manifest. A layout with a `Wasm4` in a package that does not ask for the interface is not loaded.
+
+The kernel loads the cartridge when it builds the layout, into a console of its own (`src/PegasiOS/Wasm4/`): 64 KiB of memory, which the console gives the cartridge, and the functions a cartridge imports to draw. The cartridge is in another instance of the engine than the app, and neither reaches the other's memory.
+
+The console does nothing until the app says so. On a timer, the app's code reads the buttons held on its gamepad (`app.buttons`) and has the console run the frames that are due (`wasm4.run`), with those buttons held. The kernel runs the cartridge's `update` for each frame, inside that call, then copies the console's screen to the panel. So the app keeps the time and maps the buttons. The cartridge's code runs in the kernel's engine, and what it draws is drawn by the kernel's own code.
+
+A cartridge is held as an app is:
+
+| Limit | Value | What happens past it |
+|---|---|---|
+| The cartridge's memory | 1 page, 64 KiB, which the console gives it | a cartridge that defines a memory of its own is not loaded |
+| One frame, or the cartridge's start | 3,333,333 instructions | the cartridge is stopped, and the app with it |
+| Frames in one call of `wasm4.run` | 6, a tenth of a second of the game | the app is stopped |
+
+Six such frames are 20 million instructions, what one call into an app may run. A cartridge that traps, or that hands the console an address outside its memory, is stopped too. The app then stops, and its reason says `wasm4.run: the cartridge stopped:` and why.
+
+What a cartridge traces goes to the log after the app's name. A finger on the console's screen is the cartridge's pointer. The console has no sound yet, and what a cartridge saves is lost when its app ends.
 
 ## The engine
 
@@ -247,9 +299,9 @@ WACS has two interpreters, and a host picks one by what it asks for in `WasmLoad
 | Speed | the fastest measured in a Cosmos kernel on ARM64 | slower |
 | A function of the kernel calls the module back | no | yes, one call back at a time |
 | Counts instructions | no | yes |
-| Runs | the WASM-4 console | the apps |
+| Runs | no module of the phone today | the apps and their cartridges |
 
-An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. So apps run in the slower interpreter and the game keeps the faster one.
+An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs the second: a frame has a budget. So everything the phone runs today is in the slower interpreter, and the faster one is there for a host that trusts its module to return.
 
 ## What it costs
 
@@ -264,6 +316,20 @@ Measured on the Task Manager in the PinePhone virtual machine, which emulates th
 | The longest refresh | 240 ms, about one in 1350: one in which the app's collector runs |
 | Its memory | 320 KiB once started, 1.3 MiB at most |
 | A call of 20 million instructions | 2.3 s |
+
+And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs: on a release without it, the kernel halts at the first collection after a cartridge is loaded.
+
+| | |
+|---|---|
+| The app's module | 37 KB, from 167 lines of C# |
+| The cartridge | 33 KB |
+| Loading the cartridge | 117 to 190 ms, 49 to 88 ms when the app is opened again |
+| Loading the app's module | 70 to 87 ms |
+| Its `start` | 34 to 44 ms, 1 ms when the app is opened again |
+| A frame of the cartridge | about 22,000 instructions, 92,000 at most, counted on Linux with the kernel's own files |
+| The app's own code in a call | about 600 instructions |
+| The game's rate | 60 frames a second, run in 39 to 47 calls a second: over four minutes of play |
+| Their memory | 320 KiB for the app, 64 KiB for the cartridge |
 
 ## Not there yet
 

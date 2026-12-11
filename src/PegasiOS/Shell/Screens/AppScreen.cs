@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using Aura.UI.Components;
 using Aura.UI.Layout;
@@ -10,6 +11,7 @@ using PegasiOS.Apps;
 using PegasiOS.Apps.Wasm;
 using PegasiOS.Shell.Layout;
 using PegasiOS.Wasm;
+using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Screens;
 
@@ -137,7 +139,7 @@ internal sealed class AppScreen : Screen
         AppLayout? layout = null;
         try
         {
-            layout = AppLayout.Parse(_package.Layout, _package.ReadLayout(), ContentWidth);
+            layout = AppLayout.Parse(_package.Layout, _package.ReadLayout(), ContentWidth, LoadCartridge);
 
             WasmModule module = _package.ReadModule();
             long start = Stopwatch.GetTimestamp();
@@ -188,9 +190,9 @@ internal sealed class AppScreen : Screen
         }
         catch (Exception ex)
         {
-            // A missing file, a wrong layout, an interface the system does not have, a module
-            // that is not valid or imports what its package was not granted. A layout that
-            // was built and never reached the screen is freed.
+            // A missing file, a wrong layout, a cartridge that was not loaded, an interface
+            // the system does not have, a module that is not valid or imports what its package
+            // was not granted. A layout that was built and never reached the screen is freed.
             if (_layout is null)
             {
                 layout?.Dispose();
@@ -198,6 +200,39 @@ internal sealed class AppScreen : Screen
 
             Stop("Not loaded: ", ex.Message);
         }
+    }
+
+    /// <summary>
+    /// A WASM-4 console for a Wasm4 of the layout, with a cartridge of the package in it. The
+    /// package asks for it as for anything beyond its own elements: with the "wasm4" interface.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The package does not ask for the interface.</exception>
+    /// <exception cref="FileNotFoundException">The package holds no file of that name.</exception>
+    /// <exception cref="WasmException">The file is not a cartridge the console can run.</exception>
+    private Wasm4Console LoadCartridge(string file)
+    {
+        if (!_package.Uses(Wasm4Interface.Name))
+        {
+            throw new InvalidDataException($"the package does not use the interface '{Wasm4Interface.Name}'.");
+        }
+
+        WasmModule cartridge = _package.ReadModule(file);
+        long start = Stopwatch.GetTimestamp();
+        Wasm4Console console = new(_engine, cartridge, WriteLine, Wasm4Interface.FrameBudget);
+        long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
+
+        Log.WriteString("[PegasiOS] app ");
+        Log.WriteString(_package.Name);
+        Log.WriteString(": cartridge ");
+        Log.WriteString(file);
+        Log.WriteString(": ");
+        Log.WriteNumber(cartridge.Bytes.Length);
+        Log.WriteString(" bytes, loaded by ");
+        Log.WriteString(_engine.Name);
+        Log.WriteString(" in ");
+        Log.WriteNumber(milliseconds);
+        Log.WriteString(" ms\n");
+        return console;
     }
 
     /// <summary>Another process, or the app itself, asked for the app's end.</summary>

@@ -7,6 +7,8 @@ using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
 using PegasiOS.Apps;
+using PegasiOS.Wasm;
+using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Layout;
 
@@ -21,6 +23,7 @@ internal sealed class AppLayout : IAppView
 {
     private readonly Dictionary<string, AppElement> _elements = [];
     private readonly List<ControlNode> _controlNodes = [];
+    private readonly Func<string, Wasm4Console> _loadCartridge;
 
     /// <summary>The layout's file, for a message.</summary>
     public string File { get; }
@@ -40,22 +43,28 @@ internal sealed class AppLayout : IAppView
     /// <summary>Called with the name the file gives an event (onClick="endTask") when it happens.</summary>
     public Action<string>? Event { get; set; }
 
-    private AppLayout(string file, int contentWidth)
+    private AppLayout(string file, int contentWidth, Func<string, Wasm4Console> loadCartridge)
     {
         File = file;
         ContentWidth = contentWidth;
+        _loadCartridge = loadCartridge;
     }
 
     /// <summary>Builds the controls of a layout file.</summary>
     /// <param name="file">The file's name, for a message.</param>
     /// <param name="xml">The file's text.</param>
     /// <param name="contentWidth">The width a control has when it spans the screen between its margins.</param>
+    /// <param name="loadCartridge">
+    /// Gives a console with the cartridge of that name in it, for a Wasm4 of the file. It
+    /// throws when the app's package has no such cartridge, or may not run one.
+    /// </param>
     /// <exception cref="InvalidDataException">
-    /// The file is wrong: the message names it and says why. No control is left behind.
+    /// The file is wrong, or names a cartridge that could not be loaded: the message names the
+    /// file and says why. No control is left behind.
     /// </exception>
-    public static AppLayout Parse(string file, string xml, int contentWidth)
+    public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge)
     {
-        AppLayout layout = new(file, contentWidth);
+        AppLayout layout = new(file, contentWidth, loadCartridge);
         try
         {
             NanoXMLNode? root;
@@ -150,6 +159,22 @@ internal sealed class AppLayout : IAppView
         if (!_elements.TryAdd(element.Id, element))
         {
             throw Error($"two elements have the id '{element.Id}'.");
+        }
+    }
+
+    /// <summary>A console with a cartridge of the app's package in it.</summary>
+    /// <exception cref="InvalidDataException">The cartridge could not be loaded.</exception>
+    internal Wasm4Console LoadCartridge(string cartridge)
+    {
+        try
+        {
+            return _loadCartridge(cartridge);
+        }
+        catch (Exception ex) when (ex is WasmException or IOException or InvalidDataException)
+        {
+            // No such file in the package, a package that may not run a cartridge, or a module
+            // the console cannot run.
+            throw Error($"the cartridge '{cartridge}' was not loaded: {ex.Message}");
         }
     }
 

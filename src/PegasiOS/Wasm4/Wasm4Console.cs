@@ -56,10 +56,14 @@ internal sealed class Wasm4Console
     /// <param name="engine">The WebAssembly engine the cartridge runs in.</param>
     /// <param name="cartridge">The cartridge's .wasm file.</param>
     /// <param name="trace">Receives each line the cartridge traces, from its loading on. Null drops them.</param>
+    /// <param name="callBudget">
+    /// The most instructions one call into the cartridge may run, its start or a frame; 0 for
+    /// no limit. A cartridge that runs past it stops, as on a trap.
+    /// </param>
     /// <exception cref="WasmException">
     /// The cartridge is not a valid module, imports something the console does not have, or trapped while it was loaded.
     /// </exception>
-    public Wasm4Console(IWasmEngine engine, WasmModule cartridge, Action<string>? trace = null)
+    public Wasm4Console(IWasmEngine engine, WasmModule cartridge, Action<string>? trace = null, long callBudget = 0)
     {
         _trace = trace;
 
@@ -87,7 +91,8 @@ internal sealed class Wasm4Console
         imports.AddAction("traceUtf16", 2, TraceUtf16);
         imports.AddAction("tracef", 2, TraceFormat);
 
-        _instance = engine.Instantiate(cartridge, WasmLoadOptions.Default, imports);
+        WasmLoadOptions options = callBudget == 0 ? WasmLoadOptions.Default : new WasmLoadOptions { CallBudget = callBudget };
+        _instance = engine.Instantiate(cartridge, options, imports);
 
         // What a WASI toolchain exports to initialize its runtime; not the cartridge's start.
         CallIfExported("_start");

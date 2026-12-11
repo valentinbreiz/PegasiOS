@@ -8,6 +8,7 @@ using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
 using PegasiOS.Shell.Controls;
+using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Layout;
 
@@ -20,6 +21,11 @@ namespace PegasiOS.Shell.Layout;
 /// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).</item>
 /// <item>ListBox: id, rows (how many it shows, 4 by default), onChange (a tap selected another row).</item>
 /// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
+/// <item>Wasm4, the screen of a WASM-4 console: id, cartridge (the file of the app's package the
+/// console runs), scale (how many pixels of the panel a pixel of the console takes each way: the
+/// most the screen has room for by default). It is centered.</item>
+/// <item>GamePad, four directions and two action buttons the app reads: id, a and b (what the two
+/// action buttons say, "A" and "B" by default).</item>
 /// </list>
 /// An element or an attribute it does not know is an error that names it, as a mistyped one would be.
 /// </summary>
@@ -87,6 +93,10 @@ internal static class LayoutLoader
                 return BuildCard(element, layout);
             case "ListBox":
                 return BuildList(element, layout);
+            case "Wasm4":
+                return BuildWasm4(element, layout);
+            case "GamePad":
+                return BuildGamePad(element, layout);
             default:
                 throw layout.Error($"unknown element <{element.Name}>.");
         }
@@ -202,6 +212,62 @@ internal static class LayoutLoader
         }
 
         return node;
+    }
+
+    private static ControlNode BuildWasm4(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "cartridge", "scale");
+
+        string cartridge = Attribute(element, "cartridge") ?? throw layout.Error("<Wasm4> has no cartridge.");
+        int largest = layout.ContentWidth / Wasm4Console.ScreenSize;
+        int scale = Number(element, "scale", largest, layout);
+        if (scale < 1 || scale > largest)
+        {
+            throw layout.Error($"scale=\"{scale}\": a <Wasm4> has a scale of 1 to {largest} on this screen.");
+        }
+
+        // The cartridge first: one that is not loaded leaves no control behind.
+        Wasm4Console console = layout.LoadCartridge(cartridge);
+        GameView view = new(0, 0, scale);
+        ControlNode node = layout.AddControl(view);
+        node.HorizontalAlignment = Alignment.Center;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new Wasm4Element(id, view, console));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildGamePad(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "a", "b");
+
+        GamePad pad = new(layout.ContentWidth, ActionName(element, "a", "A", layout), ActionName(element, "b", "B", layout));
+        ControlNode node = layout.AddControl(pad);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new GamePadElement(id, pad));
+        }
+
+        return node;
+    }
+
+    /// <summary>What an action button of a GamePad says: a few characters, which fit on it.</summary>
+    private static string ActionName(NanoXMLNode element, string name, string byDefault, AppLayout layout)
+    {
+        string text = Attribute(element, name) ?? byDefault;
+        if (text.Length < 1 || text.Length > GamePad.MaxActionNameLength)
+        {
+            throw layout.Error($"{name}=\"{text}\": an action button's name has 1 to {GamePad.MaxActionNameLength} characters.");
+        }
+
+        return text;
     }
 
     /// <summary>A label's color: one of the shell's two text colors, by name.</summary>

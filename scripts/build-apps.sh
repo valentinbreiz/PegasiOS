@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the apps that come as packages: each folder of apps/ with a package.xml becomes
-# src/PegasiOS/Resources/Apps/<Name>/, which the kernel embeds: its manifest, its layout and
-# its code compiled to WebAssembly. Run it after a change under apps/, and commit what it
+# src/PegasiOS/Resources/Apps/<Name>/, which the kernel embeds: its manifest, its layout, its
+# code compiled to WebAssembly, and the cartridges it comes with (the *.wasm files of its
+# folder, which a Wasm4 of its layout names). Run it after a change under apps/, and commit what it
 # wrote with the change: the kernel's own build does not run it, so it needs none of this.
 #
 #   scripts/build-apps.sh                      the apps of apps/, into the kernel's resources
@@ -12,9 +13,9 @@
 # collector. In two steps:
 #   1. dotnet publish: NetWasm writes the C# of the system's interfaces from
 #      apps/sdk/wit/pegasi.wit, compiles the app with apps/sdk and links the module.
-#   2. src/PegasiOS.WasmValidator: the kernel's engine validates the module. The kernel's
-#      build does it again for every module it embeds, and the kernel does not when it loads
-#      one: a module that is not valid stops here, not on the phone.
+#   2. src/PegasiOS.WasmValidator: the kernel's engine validates the module, and the app's
+#      cartridges. The kernel's build does it again for every module it embeds, and the kernel
+#      does not when it loads one: a module that is not valid stops here, not on the phone.
 #
 # Needs the .NET SDK 10.0.303 or later, which NetWasm asks for (the kernel builds with the
 # one global.json names). NetWasm and its tools are NuGet packages, at the version global.json
@@ -47,9 +48,20 @@ for manifest in "$APPS"/*/package.xml; do
         exit 1
     fi
 
-    # 2. Valid, for the engine that will run it. The validator says so, or why not, and a
+    # The cartridges the app comes with. Its own module takes the name main.wasm.
+    cartridges=()
+    for cartridge in "$source"/*.wasm; do
+        [ -e "$cartridge" ] || continue
+        if [ "$(basename "$cartridge")" = "main.wasm" ]; then
+            echo "$name: main.wasm is the name of the app's own module, not a cartridge's." >&2
+            exit 1
+        fi
+        cartridges+=("$cartridge")
+    done
+
+    # 2. Valid, for the engine that will run them. The validator says so, or why not, and a
     # module that is not valid does not get into the package.
-    dotnet run --project "$VALIDATOR" --configuration Release -- "$work/$name.wasm"
+    dotnet run --project "$VALIDATOR" --configuration Release -- "$work/$name.wasm" "${cartridges[@]}"
 
     # The package is replaced once its module is built and valid: a build that fails leaves
     # the one that was there.
@@ -57,6 +69,9 @@ for manifest in "$APPS"/*/package.xml; do
     mkdir -p "$target"
     install -m 644 "$work/$name.wasm" "$target/main.wasm"
     cp "$source"/*.xml "$target/"
+    for cartridge in "${cartridges[@]}"; do
+        install -m 644 "$cartridge" "$target/"
+    done
     echo "$name: main.wasm $(stat -c %s "$target/main.wasm") bytes, $(ls "$target" | tr '\n' ' ')"
 
     if [ -z "$notices" ]; then

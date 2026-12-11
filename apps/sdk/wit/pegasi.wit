@@ -33,6 +33,21 @@ interface app {
 
   /// A line in the kernel's log, after the app's name.
   log: func(text: string);
+
+  /// The buttons of a GamePad.
+  flags pad-buttons {
+    left,
+    right,
+    up,
+    down,
+    /// The first action button, which the layout names: X or the space bar on a keyboard.
+    a,
+    /// The second action button: Z or C on a keyboard.
+    b,
+  }
+
+  /// The buttons of a GamePad that are held now, by a finger or by a key.
+  buttons: func(element: u32) -> pad-buttons;
 }
 
 /// The phone as a whole.
@@ -90,11 +105,33 @@ interface processes {
   thread-count: func() -> u32;
 }
 
+/// The WASM-4 consoles of the app's layout (wasm4.org), its Wasm4 elements. A console runs a
+/// cartridge, a file of the app's package: a game written for WASM-4, as its author built it.
+/// The system runs the cartridge beside the app, and the app is the console around it: it
+/// says when the frames run and which buttons are held.
+interface wasm4 {
+  /// The buttons of a console's gamepad, by the names WASM-4 gives them.
+  flags wasm4-buttons {
+    x,
+    z,
+    left,
+    right,
+    up,
+    down,
+  }
+
+  /// Runs frames of a console's cartridge, six at most, with those buttons held, and shows
+  /// the screen the last one left. A cartridge is written for 60 frames a second. One that
+  /// stops, or takes too long over a frame, stops the app.
+  run: func(element: u32, frames: u32, buttons: wasm4-buttons);
+}
+
 world program {
   import app;
   import system;
   import memory;
   import processes;
+  import wasm4;
 
   /// Called once, when the app is loaded: it fills its screen and asks for its events and
   /// its timers.

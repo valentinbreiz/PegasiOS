@@ -27,7 +27,7 @@ internal sealed class PhoneShell
     private const int PressedRingThickness = 8;
 
     /// <summary>The folders under Resources/ of the apps that come as packages, in the order of their tiles.</summary>
-    private static readonly string[] s_packages = ["Apps/TaskManager"];
+    private static readonly string[] s_packages = ["Apps/CosmicInw4ders", "Apps/TaskManager"];
 
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
@@ -74,8 +74,7 @@ internal sealed class PhoneShell
         List<Screen> apps =
         [
             new AboutScreen(this, facts),
-            new ControlsScreen(this),
-            new GameScreen(this, "Inw4ders", "Cosmic Inw4ders", "Carts/cosmic-inw4ders.wasm", "A WASM-4 game by Pierro")
+            new ControlsScreen(this)
         ];
 
         // The apps that come as packages. One whose manifest cannot be read gets no tile.

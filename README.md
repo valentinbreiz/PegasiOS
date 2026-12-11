@@ -18,8 +18,8 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a screen behind each tile of the home screen. Home has the clock and the tiles over a wallpaper, About lists the hardware the kernel found, Controls has a switch, a slider and a button that work, and the last two are apps.
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
-- It runs a WebAssembly module: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a game for the [WASM-4](https://wasm4.org) console, plays from its tile on the home screen. See [The first app](#the-first-app).
-- It runs apps that come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The first one is a Task Manager, which lists what the phone runs and ends an app. See [Apps](#apps).
+- It runs apps that come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The first two are a game console and a Task Manager, which lists what the phone runs and ends an app. See [Apps](#apps).
+- It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in the first of those apps, which is the console around it. See [The game](#the-game).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
@@ -66,26 +66,26 @@ The shell's controls (the buttons, the switch, the slider, the tiles, the cards 
 
 The kit's own components (the Aura button and the text box of the Controls screen) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
-## The first app
+## The game
 
 <p align="center">
   <img src="docs/images/cosmic-inw4ders.png" alt="Cosmic Inw4ders running in PegasiOS" width="320"><br>
   <sub>Cosmic Inw4ders, a WASM-4 game by Pierro, in the PinePhone virtual machine.</sub>
 </p>
 
-Apps on PegasiOS are meant to be WebAssembly modules: code the kernel can run without trusting it, because a module reaches nothing but the functions its host hands it. The first one is a game. The Inw4ders tile opens [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for [WASM-4](https://wasm4.org), a small console whose games are WebAssembly modules that draw on a screen of 160 by 160 pixels in four colors.
+Apps on PegasiOS are WebAssembly modules: code the kernel can run without trusting it, because a module reaches nothing but the functions its host hands it. So a game written for another machine runs as its author built it. The Inw4ders tile opens [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for [WASM-4](https://wasm4.org), a small console whose games are WebAssembly modules that draw on a screen of 160 by 160 pixels in four colors.
 
-Three pieces run it, each under `src/PegasiOS/`:
+The game is not ported: its cartridge is the file wasm4.org plays. It comes in an app like any other (see [Apps](#apps)), whose own code, in C#, is the console around it: the gamepad, and what has the cartridge run. Three pieces make it:
 
 | Path | What it holds |
 |---|---|
-| `Wasm/` | the engine: what loads a module, hands it its imports and calls its exports. The rest of the kernel names two interfaces only (`IWasmEngine`, `IWasmInstance`); behind them is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C# |
-| `Wasm4/` | the console: its memory, its drawing functions and its font, over any engine |
-| `Shell/Screens/GameScreen.cs` | the screen: the console's picture four times larger, a gamepad under it, and what runs a frame sixty times a second |
+| `src/PegasiOS/Wasm/` | the engine: what loads a module, hands it its imports and calls its exports. The rest of the kernel names two interfaces only (`IWasmEngine`, `IWasmInstance`); behind them is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C# |
+| `src/PegasiOS/Wasm4/` | the console: its memory, its drawing functions and its font, over any engine |
+| `apps/CosmicInw4ders/` | the app: the cartridge, a layout with the console's screen (a `Wasm4` element) and a gamepad under it (a `GamePad`), and `Program.cs`, which reads the gamepad and has the console run a frame sixty times a second |
 
 Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space bar, Z or C. Back leaves the game, which waits where it was.
 
-The console has no sound yet, and what a cartridge saves is lost when the kernel stops. Another cartridge is a `.wasm` file under `src/PegasiOS/Resources/Carts/` and one more `GameScreen` in `Shell/PhoneShell.cs`.
+The app's code is about 170 lines of C#, which make a module of 37 KB beside a cartridge of 33 KB. The console has no sound yet, and what a cartridge saves is lost when its app ends. Another cartridge is another app of the same shape: a folder under `apps/` with the `.wasm` file in it, and that folder in `s_packages`, in `Shell/PhoneShell.cs`.
 
 ## Apps
 
@@ -96,13 +96,14 @@ The console has no sound yet, and what a cartridge saves is lost when the kernel
 
 [How an app runs](docs/app-architecture.md) follows a package from its sources to a tap on one of its buttons: the build, the loading, the contract, the limits and what they cost. This section is the short of it.
 
-An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file.
+An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file. The game's has a fourth, its cartridge.
 
 | File | What it holds |
 |---|---|
 | `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
 | a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels |
 | `main.wasm` | the app's code |
+| a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
 The system draws, the app reacts. The kernel builds the layout with the shell's own controls and draws it: an app's code never draws, and runs only to answer an event or a timer. The kernel calls two functions the module exports: `start` once, then `run` for each event of the layout the app asked for (`onClick="endTask"` raises `endTask`) and for each of its timers. Each call changes what the elements of the layout show, and returns.
 
@@ -114,18 +115,19 @@ The module reaches nothing but the functions it imports, and it can import only 
 | `system` | the phone's up time | those whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | those whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
+| `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | those whose manifest names it |
 
 The interfaces are written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), in `apps/sdk/wit/pegasi.wit`: that file is the contract between an app and the system. A text, a list and a record cross the border laid out as the component model's [canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md) says.
 
 A module that imports from an interface its manifest does not name is not loaded. A call the system cannot make sense of (an address outside the app's memory, an element the app never found) stops the app, with the reason on its screen and in the log, and the shell goes on. So does an exception the app's code does not catch. Opening the app again starts it again.
 
-An app has a memory of its own, which the kernel holds to 4 MiB: past it, the app gets an `OutOfMemoryException`. The phone waits while a call into an app runs, so a call may run 20 million instructions and no more: one that goes past stops the app. In the virtual machine that is a little over two seconds, and the longest call of the Task Manager takes a tenth of it.
+An app has a memory of its own, which the kernel holds to 4 MiB: past it, the app gets an `OutOfMemoryException`. The phone waits while a call into an app runs, so a call may run 20 million instructions and no more: one that goes past stops the app. In the virtual machine that is a little over two seconds, and the longest call of the Task Manager takes a tenth of it. A cartridge is held the same way: its memory is the console's 64 KiB, and a frame of it may run 3.3 million instructions.
 
 A module is validated before any of its code runs: the check that its code stays on its own stack and within the functions and the memory the module declares, which the rest stands on. It is also most of the time a module takes to load, so it is done once, where the kernel is built. The build validates every `.wasm` file it embeds, with the kernel's own engine (`src/PegasiOS.WasmValidator`), and stops on one that is not valid. The kernel loads those files without validating them again. A module that did not come through the build is validated when it is loaded, and the imports of every module are matched each time it is loaded.
 
-Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge of the game is a process too.
+Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge runs inside its app, and its time is the app's.
 
-The first app is the Task Manager, behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
+The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
 
 ### Writing an app
 
@@ -159,7 +161,7 @@ internal static class Program
 }
 ```
 
-`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`). NetWasm writes the code under them from `pegasi.wit`.
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`; `wasm4` is `Element.RunFrames`). NetWasm writes the code under them from `pegasi.wit`.
 
 What it means for the code:
 
@@ -168,7 +170,7 @@ What it means for the code:
 - NetWasm is not at its version 1.0 and has part of .NET's library: no threads, little reflection. A call to a member it lacks is a build error.
 - An app answers 64 events and has 8 timers at most. A text it gives the system has 4096 bytes at most, and a list 1024 rows.
 
-`make apps` compiles each app, validates its module and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. It writes `NOTICES.txt` beside the packages: the notices of what the modules carry. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
+`make apps` compiles each app, validates its module and its cartridges, and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. It writes `NOTICES.txt` beside the packages: the notices of what the modules carry. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
 
 `make apps` needs the .NET SDK 10.0.303 or later, which NetWasm asks for, and fetches NetWasm from nuget.org the first time: 1.2 GB of packages. The kernel's own build compiles no app and needs neither: the built packages are in the repository, so commit them with the change that built them.
 
@@ -185,6 +187,8 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | |
 | `ListBox` | `id`, `rows` (how many it shows) | `onChange` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | |
+| `Wasm4`, the screen of a WASM-4 console | `id`, `cartridge` (a `.wasm` file of the package), `scale` | |
+| `GamePad`, four directions and two action buttons | `id`, `a` and `b` (what the two action buttons say) | |
 
 An element or an attribute the loader does not know is an error that names it.
 
@@ -194,8 +198,8 @@ Not there yet: a list that scrolls, text typed into an app, and packages install
 
 | Path | What it holds |
 |---|---|
-| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the wallpaper, the shell's skin, the cartridge and the built packages under `Resources/` |
-| `apps/` | the sources of the apps that come as packages, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
+| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the wallpaper, the shell's skin and the built packages under `Resources/` |
+| `apps/` | the sources of the apps that come as packages, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |
 | `docs/app-architecture.md` | how an app runs, from its sources to a tap |
@@ -208,6 +212,6 @@ BSD 3-Clause, see [LICENSE](LICENSE).
 
 The banner and the home screen's wallpaper (`src/PegasiOS/Resources/51-pegasi.png`) are crops of an [ESO image](https://www.eso.org/public/images/eso1517c/), credit ESO/Digitized Sky Survey 2, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The About screen shows the credit.
 
-The console's drawing code and its font are ported from [WASM-4](https://github.com/aduros/wasm4), which is under the ISC license, and the cartridge comes from the same repository: [src/PegasiOS/Wasm4/LICENSE.md](src/PegasiOS/Wasm4/LICENSE.md) has the notice and where the cartridge is from. The kernel links [WACS](https://github.com/kelnishi/WACS), under the Apache-2.0 license, from nuget.org.
+The console's drawing code and its font are ported from [WASM-4](https://github.com/aduros/wasm4), which is under the ISC license: [src/PegasiOS/Wasm4/LICENSE.md](src/PegasiOS/Wasm4/LICENSE.md) has the notice. The cartridge comes from the same repository: [apps/CosmicInw4ders/LICENSE.md](apps/CosmicInw4ders/LICENSE.md) has the notice and where the file is from. The kernel links [WACS](https://github.com/kelnishi/WACS), under the Apache-2.0 license, from nuget.org.
 
 An app's module carries parts of [NetWasm](https://github.com/zion-sati/netwasm)'s runtime, under the MIT license, of its collector, under the Apache-2.0 license, and of the libraries that runtime is built on (musl, LLVM's compiler-rt, Emscripten): [src/PegasiOS/Resources/Apps/NOTICES.txt](src/PegasiOS/Resources/Apps/NOTICES.txt) has their notices. NetWasm's compiler is not in this repository: `make apps` fetches it, and it has a license of its own, which [Writing an app](#writing-an-app) tells of.

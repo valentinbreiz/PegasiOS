@@ -93,7 +93,7 @@ internal sealed class WasmApp
         imports[0] = CreateInterface();
         for (int i = 0; i < interfaces.Count; i++)
         {
-            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, writer);
+            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, writer, Element);
         }
 
         _instance = engine.Instantiate(module, s_options, imports);
@@ -202,6 +202,7 @@ internal sealed class WasmApp
         imports.AddAction("on", 3, On);
         imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
+        imports.AddFunction("buttons", 1, GetButtons);
         return imports;
     }
 
@@ -329,6 +330,20 @@ internal sealed class WasmApp
     {
         _log(WasmText.Read(memory, arguments[0], arguments[1], "app.log"));
         return 0;
+    }
+
+    /// <summary>buttons(element): the buttons of a GamePad that are held now, as the bits of the flags.</summary>
+    private int GetButtons(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.buttons");
+        try
+        {
+            return (int)element.HeldButtons;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.buttons: {ex.Message}");
+        }
     }
 
     private AppElement Element(int number, string function)

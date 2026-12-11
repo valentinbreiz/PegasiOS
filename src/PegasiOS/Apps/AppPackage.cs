@@ -9,10 +9,10 @@ namespace PegasiOS.Apps;
 
 /// <summary>
 /// An app as the kernel carries it: a folder under Resources/ with a manifest (package.xml),
-/// the app's code and its layout. The format is the one of Aura's packages, with a WebAssembly
-/// module where Aura has a Lua file, and the list of the system's interfaces the app uses.
-/// The manifest's version, author and description are for a package manager, which the phone
-/// does not have yet: nothing reads them.
+/// the app's code, its layout and the cartridges its layout names. The format is the one of
+/// Aura's packages, with a WebAssembly module where Aura has a Lua file, and the list of the
+/// system's interfaces the app uses. The manifest's version, author and description are for a
+/// package manager, which the phone does not have yet: nothing reads them.
 /// </summary>
 internal sealed class AppPackage
 {
@@ -104,7 +104,28 @@ internal sealed class AppPackage
     /// <exception cref="FileNotFoundException">The package does not hold the file its manifest names.</exception>
     public WasmModule ReadModule()
     {
-        return EmbeddedFiles.ReadModule($"{Folder}/{Main}");
+        return ReadModule(Main);
+    }
+
+    /// <summary>A module of the package by its file's name: the cartridge a Wasm4 of the layout names.</summary>
+    /// <exception cref="FileNotFoundException">The package holds no file of that name.</exception>
+    public WasmModule ReadModule(string file)
+    {
+        return EmbeddedFiles.ReadModule($"{Folder}/{file}");
+    }
+
+    /// <summary>Whether the manifest asks for that interface of the system.</summary>
+    public bool Uses(string name)
+    {
+        for (int i = 0; i < Interfaces.Count; i++)
+        {
+            if (Interfaces[i] == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The text of the app's layout file.</summary>

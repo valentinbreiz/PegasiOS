@@ -19,6 +19,9 @@ public readonly struct Element
         set => AppImports.Select(_number, value);
     }
 
+    /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
+    public PadButtons Buttons => AppImports.Buttons(_number);
+
     internal Element(uint number)
     {
         _number = number;
@@ -37,5 +40,16 @@ public readonly struct Element
     public void SetItems(List<string> items)
     {
         AppImports.SetItems(_number, items.ToArray());
+    }
+
+    /// <summary>
+    /// Runs frames of the cartridge of a Wasm4, six at most, with those buttons held on its
+    /// gamepad, and shows the screen the last one left. A cartridge is written for 60 frames
+    /// a second. One that stops, or takes too long over a frame, stops the app. The package
+    /// asks for it with &lt;Uses interface="wasm4" /&gt;.
+    /// </summary>
+    public void RunFrames(int frames, Wasm4Buttons buttons)
+    {
+        Wasm4Imports.Run(_number, (uint)frames, buttons);
     }
 }

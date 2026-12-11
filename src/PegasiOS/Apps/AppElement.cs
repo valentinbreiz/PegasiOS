@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System.Collections.Generic;
+using PegasiOS.Wasm4;
 
 namespace PegasiOS.Apps;
 
@@ -27,6 +28,9 @@ internal abstract class AppElement
         set => throw Missing("selectedIndex");
     }
 
+    /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
+    public virtual PadButtons HeldButtons => throw Missing("buttons");
+
     protected AppElement(string id, string kind)
     {
         Id = id;
@@ -46,6 +50,16 @@ internal abstract class AppElement
     public virtual void SetItems(IReadOnlyList<string> items)
     {
         throw Missing("items");
+    }
+
+    /// <summary>
+    /// Runs frames of the cartridge of a Wasm4, with those buttons held on its first gamepad,
+    /// and shows the screen the last one left.
+    /// </summary>
+    /// <exception cref="AppException">The cartridge stopped: it trapped, or a frame ran too long.</exception>
+    public virtual void RunFrames(int frames, Wasm4Buttons buttons)
+    {
+        throw Missing("cartridge");
     }
 
     private AppException Missing(string property)
