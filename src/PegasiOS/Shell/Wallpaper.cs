@@ -11,12 +11,13 @@ namespace PegasiOS.Shell;
 /// The picture behind the home screen: the sky around 51 Pegasi, the star the system is named
 /// after. It is embedded in the kernel at the size of the phone's panel and sits centered on
 /// the panel, so a component shows the part of it that lies under itself.
+/// <para>
+/// The picture is credited to ESO/Digitized Sky Survey 2, and its license asks for the credit
+/// to be shown: the About app's screen has it (apps/About/About.xml).
+/// </para>
 /// </summary>
 internal sealed class Wallpaper
 {
-    /// <summary>Who the picture is credited to. Its license asks for the credit to be shown.</summary>
-    public const string Credit = "ESO/Digitized Sky Survey 2";
-
     /// <summary>The picture's path among the files embedded in the kernel.</summary>
     private const string FileName = "51-pegasi.png";
 

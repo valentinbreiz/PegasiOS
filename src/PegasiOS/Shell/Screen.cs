@@ -3,6 +3,7 @@
 using System;
 using Aura.UI.Components;
 using Aura.UI.Layout;
+using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
 
 namespace PegasiOS.Shell;
@@ -31,6 +32,12 @@ internal abstract class Screen : Container
     /// <summary>What the serial log calls the screen.</summary>
     public string Name { get; }
 
+    /// <summary>
+    /// The process the screen is the face of, for an app whose code is loaded. Null for a
+    /// screen of the shell's own, and for an app that is not loaded.
+    /// </summary>
+    public RunningProcess? Process { get; protected set; }
+
     protected PhoneShell Shell { get; }
 
     /// <summary>The width a control has when it spans the screen between its margins.</summary>
@@ -45,6 +52,11 @@ internal abstract class Screen : Container
 
     /// <summary>Called once per frame while the screen is the one shown.</summary>
     public virtual void Tick(DateTime now)
+    {
+    }
+
+    /// <summary>Called when the screen becomes the one shown, before its first pass.</summary>
+    public virtual void Shown()
     {
     }
 
@@ -69,6 +81,28 @@ internal abstract class Screen : Container
             HorizontalAlignment = alignment,
             Margin = new Thickness(0, topMargin, 0, 0)
         });
+    }
+
+    /// <summary>
+    /// Adds an element of a layout under the ones already on the screen. Its controls are made
+    /// children of the screen with AddChild.
+    /// </summary>
+    protected void AddNode(LayoutNode node)
+    {
+        _stack.Children.Add(node);
+    }
+
+    /// <summary>Takes every control off the screen and frees it, for a screen that builds itself again.</summary>
+    protected void RemoveControls()
+    {
+        for (int i = 0; i < Children.Count; i++)
+        {
+            Children[i].Dispose();
+        }
+
+        Children.Clear();
+        _stack.Children.Clear();
+        MarkDirty();
     }
 
     /// <summary>Places the controls added so far. A screen calls it once it has added them all.</summary>

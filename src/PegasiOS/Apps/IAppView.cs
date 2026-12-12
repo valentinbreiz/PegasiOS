@@ -1,0 +1,14 @@
+// This code is licensed under the BSD 3-Clause license (see LICENSE for details)
+
+namespace PegasiOS.Apps;
+
+/// <summary>
+/// What an app's code reaches of its own screen: the elements of its layout that have an id.
+/// The app draws nothing: the system draws the layout, and the code changes what the elements
+/// show.
+/// </summary>
+internal interface IAppView
+{
+    /// <summary>The element with that id in the layout, null when there is none.</summary>
+    AppElement? Find(string id);
+}

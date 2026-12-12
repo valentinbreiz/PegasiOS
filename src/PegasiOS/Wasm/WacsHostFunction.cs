@@ -16,8 +16,7 @@ namespace PegasiOS.Wasm;
 internal sealed class WacsHostFunction : IFunctionInstance
 {
     private readonly WasmImportedFunction _import;
-    private readonly MemoryInstance? _memory;
-    private readonly int[] _arguments;
+    private readonly WacsInstance _instance;
 
     public FunctionType Type { get; }
 
@@ -31,12 +30,11 @@ internal sealed class WacsHostFunction : IFunctionInstance
 
     /// <param name="module">The module name the function is imported under.</param>
     /// <param name="import">The host's function.</param>
-    /// <param name="memory">The memory the host gave the module, handed to the function on each call; null for none.</param>
-    public WacsHostFunction(string module, WasmImportedFunction import, MemoryInstance? memory)
+    /// <param name="instance">The module the function is bound for: its memory is handed to the function on each call.</param>
+    public WacsHostFunction(string module, WasmImportedFunction import, WacsInstance instance)
     {
         _import = import;
-        _memory = memory;
-        _arguments = new int[import.ParameterCount];
+        _instance = instance;
         Id = $"{module}.{import.Name}";
 
         ValType[] parameters = new ValType[import.ParameterCount];
@@ -55,15 +53,25 @@ internal sealed class WacsHostFunction : IFunctionInstance
 
     public void Invoke(ExecContext context)
     {
-        // The last argument is on top of the stack. One buffer serves every call: a host
-        // function does not call back into the module, so it is never entered twice.
-        for (int i = _arguments.Length - 1; i >= 0; i--)
+        // The last argument is on top of the stack. The arguments are the call's own: a
+        // function that calls the module back can be entered again before it returns.
+        Span<int> arguments = stackalloc int[_import.ParameterCount];
+        for (int i = arguments.Length - 1; i >= 0; i--)
         {
-            _arguments[i] = context.OpStack.PopI32();
+            arguments[i] = context.OpStack.PopI32();
         }
 
-        Span<byte> memory = _memory is null ? [] : _memory.Data;
-        int result = _import.Function(memory, _arguments);
+        ExecContext? outer = _instance.EnterHost(context);
+        int result;
+        try
+        {
+            result = _import.Function(_instance.HostMemory, arguments);
+        }
+        finally
+        {
+            _instance.LeaveHost(outer);
+        }
+
         if (_import.ReturnsValue)
         {
             context.OpStack.PushI32(result);

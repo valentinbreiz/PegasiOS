@@ -6,14 +6,14 @@ namespace PegasiOS.Wasm;
 
 /// <summary>
 /// What a host gives the modules it runs, under one import module name: functions over 32-bit
-/// integers, and at most one memory. A module can call nothing else: what is not here does not
-/// exist for it.
+/// integers, and at most one memory. A module is loaded with one of these for each module name
+/// it imports from, and can call nothing else: what is not there does not exist for it.
 /// </summary>
 internal sealed class WasmImports
 {
     private readonly List<WasmImportedFunction> _functions = [];
 
-    /// <summary>The module name the imports are declared under ("env").</summary>
+    /// <summary>The module name the imports are declared under ("env", "processes").</summary>
     public string Module { get; }
 
     /// <summary>The name of the memory the host gives, null when the module brings its own.</summary>

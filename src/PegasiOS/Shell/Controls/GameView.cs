@@ -32,6 +32,13 @@ internal sealed class GameView : Component
         MarkDirty();
     }
 
+    /// <summary>Goes back to black, as before any console was shown.</summary>
+    public void Blank()
+    {
+        Array.Fill(_screen, Black);
+        MarkDirty();
+    }
+
     /// <summary>The column of the console's screen under a column of the panel; off the screen when the view is not under it.</summary>
     public int ColumnAt(int panelX)
     {
