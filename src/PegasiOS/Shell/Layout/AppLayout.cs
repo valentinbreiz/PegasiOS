@@ -7,6 +7,7 @@ using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
 using PegasiOS.Apps;
+using PegasiOS.Shell.Controls;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
 
@@ -23,6 +24,10 @@ internal sealed class AppLayout : IAppView
 {
     private readonly Dictionary<string, AppElement> _elements = [];
     private readonly List<ControlNode> _controlNodes = [];
+
+    /// <summary>The controls the app's code hid, which stay hidden when the screen comes back.</summary>
+    private readonly List<Component> _hidden = [];
+
     private readonly Func<string, Wasm4Console> _loadCartridge;
 
     /// <summary>The layout's file, for a message.</summary>
@@ -39,6 +44,21 @@ internal sealed class AppLayout : IAppView
 
     /// <summary>Every control of the layout, to make a child of the screen.</summary>
     public List<Component> Controls { get; } = [];
+
+    /// <summary>The dialogs of the layout, which the screen shows over its controls, one at a time.</summary>
+    public List<Dialog> Dialogs { get; } = [];
+
+    /// <summary>The dialog the app's code or the finger left open, null for none.</summary>
+    public Dialog? OpenDialog { get; private set; }
+
+    /// <summary>
+    /// The event Back raises in place of leaving the screen (onBack="back"), null when the
+    /// file names none.
+    /// </summary>
+    public string? BackEvent { get; internal set; }
+
+    /// <summary>The app's code asked to leave its screen. The screen clears it once it has.</summary>
+    public bool LeaveRequested { get; set; }
 
     /// <summary>Called with the name the file gives an event (onClick="endTask") when it happens.</summary>
     public Action<string>? Event { get; set; }
@@ -99,6 +119,52 @@ internal sealed class AppLayout : IAppView
         return _elements.TryGetValue(id, out AppElement? element) ? element : null;
     }
 
+    public void Leave()
+    {
+        LeaveRequested = true;
+    }
+
+    /// <summary>Opens a dialog of the layout, in place of the one that is open.</summary>
+    public void Open(Dialog dialog)
+    {
+        OpenDialog = dialog;
+    }
+
+    /// <summary>Closes a dialog of the layout. Nothing when it is not the one open.</summary>
+    public void Close(Dialog dialog)
+    {
+        if (ReferenceEquals(dialog, OpenDialog))
+        {
+            OpenDialog = null;
+        }
+    }
+
+    /// <summary>Shows or hides a control of the layout: the others take or leave its place.</summary>
+    public void SetShown(Component control, bool shown)
+    {
+        control.Visible = shown;
+        if (shown)
+        {
+            _hidden.Remove(control);
+        }
+        else if (!_hidden.Contains(control))
+        {
+            _hidden.Add(control);
+        }
+    }
+
+    /// <summary>
+    /// Hides again what the app's code hid. A screen that is shown shows every control it
+    /// holds: it calls this once it is.
+    /// </summary>
+    public void HideHidden()
+    {
+        for (int i = 0; i < _hidden.Count; i++)
+        {
+            _hidden[i].Visible = false;
+        }
+    }
+
     /// <summary>Remembers the sizes the controls were placed with.</summary>
     public void MarkPlaced()
     {
@@ -133,7 +199,13 @@ internal sealed class AppLayout : IAppView
             Controls[i].Dispose();
         }
 
+        for (int i = 0; i < Dialogs.Count; i++)
+        {
+            Dialogs[i].Dispose();
+        }
+
         Controls.Clear();
+        Dialogs.Clear();
         Nodes.Clear();
     }
 

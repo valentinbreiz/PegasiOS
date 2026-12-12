@@ -61,6 +61,23 @@ internal static class FilePath
         return true;
     }
 
+    /// <summary>
+    /// Whether a text is a name a path can end with: not empty, not made of dots alone, no
+    /// longer than <see cref="MaxNameLength"/>, and with no "/", no "\" and no control
+    /// character in it.
+    /// </summary>
+    public static bool IsName(string name)
+    {
+        return name.IndexOf(Separator) < 0 && IsName(name, 0, name.Length);
+    }
+
+    /// <summary>The path of what has that name in a folder.</summary>
+    /// <param name="folder">A path <see cref="IsValid"/> accepted.</param>
+    public static string Join(string folder, string name)
+    {
+        return folder == Root ? $"{Root}{name}" : $"{folder}{Separator}{name}";
+    }
+
     /// <summary>The path of the folder a path is in. The root is in itself.</summary>
     /// <param name="path">A path <see cref="IsValid"/> accepted.</param>
     public static string Parent(string path)

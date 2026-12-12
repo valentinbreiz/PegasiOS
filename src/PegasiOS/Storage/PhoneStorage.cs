@@ -55,6 +55,12 @@ internal sealed class PhoneStorage : IFileStore
     private const VfsMode FolderMode = VfsMode.OwnerRead | VfsMode.OwnerWrite | VfsMode.OwnerExecute
         | VfsMode.GroupRead | VfsMode.GroupExecute | VfsMode.OtherRead | VfsMode.OtherExecute;
 
+    /// <summary>
+    /// What a name ends with while its entry is given a name that differs by its capitals
+    /// only: FAT tells no two such names apart, so the entry goes by this one in between.
+    /// </summary>
+    private const string AsideSuffix = ".renaming";
+
     /// <summary>The folders a volume the phone sets up starts with.</summary>
     private static readonly string[] s_folders = ["Documents", "Downloads", "Music", "Pictures", "Videos"];
 
@@ -168,9 +174,8 @@ internal sealed class PhoneStorage : IFileStore
         }
     }
 
-    public FileResult ReadFolder(string path, int limit, List<FileEntry> entries, out bool truncated)
+    public FileResult ReadFolder(string path, List<FileEntry> entries)
     {
-        truncated = false;
         if (State != StorageState.Ready)
         {
             return FileResult.NotReady;
@@ -189,14 +194,10 @@ internal sealed class PhoneStorage : IFileStore
                 return FileResult.Failed;
             }
 
-            for (int i = 0; i < inodes.Count && !truncated; i++)
+            for (int i = 0; i < inodes.Count; i++)
             {
                 IVfsInode inode = inodes[i];
-                if (entries.Count == limit)
-                {
-                    truncated = true;
-                }
-                else if (inode.InodeOperations.GetAttr(inode, out VfsStat stat))
+                if (inode.InodeOperations.GetAttr(inode, out VfsStat stat))
                 {
                     entries.Add(new FileEntry(inode.Name, stat.IsDirectory, stat.IsDirectory ? 0 : stat.Size));
                 }
@@ -270,17 +271,75 @@ internal sealed class PhoneStorage : IFileStore
                 return VfsManager.TryUnlink(full) ? FileResult.Done : FileResult.Failed;
             }
 
-            if (VfsManager.TryRemoveDirectory(full))
-            {
-                return FileResult.Done;
-            }
-
-            // The volume says no and not why: a folder that holds something is the usual reason.
-            return HoldsSomething(full) ? FileResult.NotEmpty : FileResult.Failed;
+            return RemoveTree(full) ? FileResult.Done : FileResult.Failed;
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
             return Refused("delete", path, ex);
+        }
+    }
+
+    public FileResult Rename(string path, string name)
+    {
+        if (State != StorageState.Ready)
+        {
+            return FileResult.NotReady;
+        }
+
+        if (path == FilePath.Root)
+        {
+            return FileResult.BadPath;
+        }
+
+        try
+        {
+            string full = FullPath(path);
+            if (!VfsManager.TryStat(full, out _))
+            {
+                return FileResult.NotFound;
+            }
+
+            if (!IsFatName(name))
+            {
+                return FileResult.BadPath;
+            }
+
+            string current = FilePath.Name(path);
+            if (current == name)
+            {
+                return FileResult.Done;
+            }
+
+            string target = FullPath(FilePath.Join(FilePath.Parent(path), name));
+            if (!string.Equals(current, name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (VfsManager.TryStat(target, out _))
+                {
+                    return FileResult.AlreadyExists;
+                }
+
+                return VfsManager.TryRename(full, target) ? FileResult.Done : FileResult.Failed;
+            }
+
+            // The capitals alone change. The volume finds the entry itself under the new name
+            // and refuses: the entry takes another name first.
+            string aside = $"{full}{AsideSuffix}";
+            if (VfsManager.TryStat(aside, out _) || !VfsManager.TryRename(full, aside))
+            {
+                return FileResult.Failed;
+            }
+
+            if (VfsManager.TryRename(aside, target))
+            {
+                return FileResult.Done;
+            }
+
+            VfsManager.TryRename(aside, full);
+            return FileResult.Failed;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            return Refused("rename", path, ex);
         }
     }
 
@@ -340,15 +399,90 @@ internal sealed class PhoneStorage : IFileStore
             && name.AsSpan().IndexOfAny(FatReservedCharacters) < 0;
     }
 
-    private static bool HoldsSomething(string fullPath)
+    /// <summary>
+    /// Removes a folder with all it holds, the deepest folders first. It keeps the folders it
+    /// is in the middle of in a list and calls itself for none: a folder can be as deep as a
+    /// path is long.
+    /// </summary>
+    /// <returns>False when the volume refused something: what was removed until then is gone.</returns>
+    private static bool RemoveTree(string fullPath)
     {
-        if (!VfsManager.TryOpenDirectory(fullPath, out IVfsDirectoryHandle? opened))
+        List<string> open = [fullPath];
+        while (open.Count > 0)
+        {
+            string folder = open[^1];
+            if (!RemoveFiles(folder, out string? inner))
+            {
+                return false;
+            }
+
+            if (inner is not null)
+            {
+                // A folder in it: that one first, then this one is read again.
+                open.Add(inner);
+            }
+            else if (VfsManager.TryRemoveDirectory(folder))
+            {
+                open.RemoveAt(open.Count - 1);
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Removes the files of a folder, and names the first folder found in it.</summary>
+    /// <param name="inner">Takes the path of a folder the folder holds, null when it holds none.</param>
+    /// <returns>False when the folder could not be read, or the volume kept a file.</returns>
+    private static bool RemoveFiles(string folder, out string? inner)
+    {
+        inner = null;
+        if (!VfsManager.TryOpenDirectory(folder, out IVfsDirectoryHandle? opened))
         {
             return false;
         }
 
-        using IVfsDirectoryHandle folder = opened;
-        return folder.TryReadDir(out IReadOnlyList<IVfsInode> inodes) && inodes.Count > 0;
+        // The folder is read and closed before anything in it is removed.
+        List<string> files = [];
+        using (IVfsDirectoryHandle handle = opened)
+        {
+            if (!handle.TryReadDir(out IReadOnlyList<IVfsInode> inodes))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < inodes.Count; i++)
+            {
+                IVfsInode inode = inodes[i];
+                if (!inode.InodeOperations.GetAttr(inode, out VfsStat stat))
+                {
+                    return false;
+                }
+
+                string path = $"{folder}/{inode.Name}";
+                if (!stat.IsDirectory)
+                {
+                    files.Add(path);
+                }
+                else
+                {
+                    inner ??= path;
+                }
+            }
+        }
+
+        for (int i = 0; i < files.Count; i++)
+        {
+            if (!VfsManager.TryUnlink(files[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Where a path of the volume is in the kernel's own tree.</summary>

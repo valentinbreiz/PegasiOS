@@ -20,7 +20,8 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the four apps of the phone are built as anyone's would be. See [Apps](#apps).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
-- It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. Files shows its folders and its files, makes a folder, and deletes a file or an empty folder. The kernel never writes to a disk on its own: a blank disk stays blank until Files is told to set it up. See [The storage](#the-storage).
+- It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. Files shows its folders and its files in a list a finger scrolls, makes a folder under a name typed on the screen, renames, and deletes what is selected. The kernel never writes to a disk on its own: a blank disk stays blank until Files is told to set it up. See [The storage](#the-storage).
+- Its controls are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About, the Task Manager and Files ran in every boot that opened them, but an earlier build, with another app, halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
@@ -60,7 +61,7 @@ The phone's disk is `emmc.img`, a sparse file of 32 GB at the root of the reposi
 
 ## The skin
 
-The shell's controls (the buttons, the switch, the slider, the tiles, the cards and their rows, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`ShellSkin.GetFrame("button.normal")`) and the UI kit draws them, stretching what has to stretch. The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
+The shell's controls (the buttons, the switch, the slider, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`ShellSkin.GetFrame("button.normal")`) and the UI kit draws them, stretching what has to stretch. The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
 
 | File | What it holds |
 |---|---|
@@ -110,12 +111,12 @@ The kernel never writes to a disk on its own. What it does depends on what the d
 | The disk | What the phone does |
 |---|---|
 | has a FAT volume in its first partition | mounts it |
-| is blank: no partition, and nothing but zeros in its first mebibyte | leaves it blank. Files offers Set up, which asks twice, then makes a partition table with one partition, a FAT32 volume in it and the phone's five folders |
+| is blank: no partition, and nothing but zeros in its first mebibyte | leaves it blank. Files offers Set up, which asks first, then makes a partition table with one partition, a FAT32 volume in it and the phone's five folders |
 | holds anything else | leaves it as it is, and Files says so |
 
-Files is behind the Files tile. A tap on a row opens a folder or selects a file, Up goes to the folder above, and Previous and Next turn the pages of a folder that has more than nine entries. New folder makes one, named New folder, then New folder 2: the phone has no keyboard on its screen to type a name with. Delete removes a file or an empty folder, once a second tap confirms it. Its code is under `apps/Files/`: about 730 lines of C#, which make a module of 90 KB.
+Files is behind the Files tile. It lists a folder with its folders first, by name or by size, each entry with a picture of its kind, and a finger scrolls the list. A tap on a row opens a folder or tells of a file, and Back goes to the folder above. New folder asks for a name, which the keyboard on the screen types. A finger that stays on a row, or Select, starts a selection: a tap then marks a row, and the bar under the list renames what is marked or deletes it, a folder with all it holds. Nothing is deleted before a dialog has said what will be and was answered. Its code is under `apps/Files/`: about 900 lines of C#, which make a module of 112 KB.
 
-Files is an app like the others, with nothing of its own in the kernel. What it reaches is the `storage` interface, which any app has once its manifest asks for it (see [Apps](#apps)). An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder, makes one, deletes a file or an empty folder, and sets up a blank disk. It does not read or write what a file holds yet, and it has no dates: [The storage](docs/app-architecture.md#the-storage) has the rest.
+Files is an app like the others, with nothing of its own in the kernel. What it reaches is the `storage` interface, which any app has once its manifest asks for it (see [Apps](#apps)). An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder a part at a time, in an order the system sorts it in, makes a folder, renames an entry, deletes a file or a folder with all it holds, and sets up a blank disk. It does not read or write what a file holds yet, and it has no dates: [The storage](docs/app-architecture.md#the-storage) has the rest.
 
 Three pieces make it:
 
@@ -139,7 +140,7 @@ An app is a package: a folder of three files, laid out as [Aura's packages](http
 | File | What it holds |
 |---|---|
 | `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
-| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, switches, sliders |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, switches, sliders, bars of commands, dialogs |
 | `main.wasm` | the app's code |
 | a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
@@ -153,7 +154,7 @@ The module reaches nothing but the functions it imports, and it can import only 
 | `system` | the phone's up time, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | those whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
-| `storage` | the folders and the files of the phone's volume: listing a folder, making one, deleting a file or an empty folder; setting up a blank disk | those whose manifest names it |
+| `storage` | the folders and the files of the phone's volume: listing a folder, making one, renaming and deleting; setting up a blank disk | those whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | those whose manifest names it |
 
 The interfaces are written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), in `apps/sdk/wit/pegasi.wit`: that file is the contract between an app and the system. A text, a list and a record cross the border laid out as the component model's [canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md) says.
@@ -204,14 +205,14 @@ internal static class Program
 }
 ```
 
-`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list, whether a switch is on, where a slider's knob is. NetWasm writes the code under them from `pegasi.wit`.
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list and the ones that are marked, whether a switch is on, where a slider's knob is, whether a bar or a dialog is shown. NetWasm writes the code under them from `pegasi.wit`.
 
 What it means for the code:
 
 - The app runs when the system calls it: `Start` once, then what it gave `App.On` for an event of its layout and `App.Every` for a timer. Each should return soon, since the phone waits for it.
 - An app's project compiles with unsafe code off.
 - NetWasm is not at its version 1.0 and has part of .NET's library: no threads, little reflection. A call to a member it lacks is a build error.
-- An app answers 64 events and has 8 timers at most. A text it gives the system has 4096 bytes at most, and a list 1024 rows.
+- An app answers 64 events and has 8 timers at most. A text it gives the system has 4096 bytes at most, and a list takes 1024 rows at a time.
 
 `make apps` compiles each app, validates its module and its cartridges, and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. It writes `NOTICES.txt` beside the packages: the notices of what the modules carry. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
 
@@ -223,14 +224,18 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 
 | Element | Attributes | Events |
 |---|---|---|
-| `Screen`, the root | `title` | |
+| `Screen`, the root | `title` | `onBack`: Back runs the app's code, which leaves the screen when it wants to |
 | `Label` | `id`, `text`, `color` (`text` or `dim`) | |
 | `Button` | `id`, `text` | `onClick` |
 | `Card`, of `Row` elements | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right), or a `Switch` in it in place of the text | |
 | `Switch`, in a `Row` | `id`, `checked` (`true` or `false`) | `onChange` |
 | `Slider`, from 0 to 100 | `id`, `value` (where its knob starts) | `onChange` |
-| `ListBox` | `id`, `rows` (how many it shows) | `onChange` |
+| `ListBox`, which a finger scrolls | `id`, `rows` (how many it has room for) or `fill` (it takes the height that is left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` |
+| `CommandBar`, of one to five `Command` elements | `id`, `hidden` (until the code shows it) | |
+| `Command`, a picture over a word | `id`, `icon`, `text` | `onClick` |
+| `Dialog`, over the screen when the code opens it | `id`, `title`, `text`, `accept` and `cancel` (what its two buttons say) | `onAccept` |
+| `TextField`, in a `Dialog`, which the keyboard on the screen types in | `id` | |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | |
 | `AuraButton`, a button as Aura's kit draws it | `id`, `text` | `onClick` |
 | `TextBox`, the kit's, which a keyboard types in | `id`, `text` (what it holds at first) | `onEnter` |
@@ -239,7 +244,7 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 
 An element or an attribute the loader does not know is an error that names it.
 
-Not there yet: a list that scrolls, a keyboard on the screen (a `TextBox` takes the keys of a keyboard on the dock), reading and writing what a file holds, and packages installed while the phone runs.
+Not there yet: reading and writing what a file holds, copying or moving one, and packages installed while the phone runs. The keyboard on the screen types in a dialog's field only: a `TextBox` takes the keys of a keyboard on the dock.
 
 ## Layout
 

@@ -32,8 +32,8 @@ SKIN = "Pegasi"
 SHEET = SKIN + "Sheet"
 
 # The sheet's size. The pictures are packed in rows, GAP transparent pixels apart.
-SHEET_WIDTH = 256
-SHEET_HEIGHT = 256
+SHEET_WIDTH = 512
+SHEET_HEIGHT = 320
 GAP = 1
 
 BACKGROUND = (0x0B, 0x12, 0x20)
@@ -46,7 +46,15 @@ DIM = (0x9F, 0xB0, 0xC8)
 ACCENT = (0x2F, 0x8F, 0xE8)
 ACCENT_PRESSED = (0x7C, 0xC4, 0xFF)
 OFF = (0x4A, 0x56, 0x6E)
+QUIET_PRESSED = (0x36, 0x4C, 0x7A)
 TILES = [(0x2F, 0x8F, 0xE8), (0x2E, 0xA8, 0x7E), (0xD9, 0x7A, 0x2B)]
+
+# The squares behind the pictures of a list's rows: a folder has the accent, a kind of file a
+# color of its own, and a file of no kind the gray of a sheet of paper.
+PAPER = (0x5B, 0x6B, 0x8A)
+PAPER_FOLD = (0xC2, 0xCC, 0xDE)
+DOCUMENT = (0xD2, 0x52, 0x52)
+VIDEO = (0x8A, 0x5C, 0xD6)
 
 
 def box(x, y, width, height, radius=0.0):
@@ -76,6 +84,60 @@ def chevron(tip_x, tip_y, size, thickness, opens):
         rise = abs(py - tip_y)
         across = abs(px - (tip_x + opens * rise)) - thickness / 2
         return max(across / math.sqrt(2), rise - size - 0.5)
+
+    return distance
+
+
+def union(*shapes):
+    """Every shape at once."""
+    return lambda px, py: min(shape(px, py) for shape in shapes)
+
+
+def cut(shape, hole):
+    """A shape without what another one covers of it."""
+    return lambda px, py: max(shape(px, py), -hole(px, py))
+
+
+def outside(shape):
+    """Everything a shape does not cover."""
+    return lambda px, py: -shape(px, py)
+
+
+def outline(shape, thickness):
+    """The edge of a shape, `thickness` pixels of it, inside the shape."""
+    return lambda px, py: abs(shape(px, py) + thickness / 2) - thickness / 2
+
+
+def stroke(thickness, *points):
+    """A line through the points, with round ends and round joints."""
+
+    def distance(px, py):
+        nearest = math.inf
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            edge_x, edge_y = x2 - x1, y2 - y1
+            along = ((px - x1) * edge_x + (py - y1) * edge_y) / (edge_x * edge_x + edge_y * edge_y)
+            along = max(0.0, min(1.0, along))
+            nearest = min(nearest, math.hypot(px - x1 - edge_x * along, py - y1 - edge_y * along))
+        return nearest - thickness / 2
+
+    return distance
+
+
+def polygon(*points):
+    """A shape with straight sides, its corners given in order."""
+
+    def distance(px, py):
+        nearest = math.inf
+        inside = False
+        for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1]):
+            edge_x, edge_y = x2 - x1, y2 - y1
+            along = ((px - x1) * edge_x + (py - y1) * edge_y) / (edge_x * edge_x + edge_y * edge_y)
+            along = max(0.0, min(1.0, along))
+            nearest = min(nearest, math.hypot(px - x1 - edge_x * along, py - y1 - edge_y * along))
+            # A ray to the right of the point crosses this side.
+            if (y1 > py) != (y2 > py) and px < x1 + (py - y1) * edge_x / edge_y:
+                inside = not inside
+        return -nearest if inside else nearest
 
     return distance
 
@@ -127,11 +189,12 @@ class Frame:
     border at all is one region that stretches both ways.
     """
 
-    def __init__(self, name, picture, left=0, top=0, right=0, bottom=0, place=None):
+    def __init__(self, name, picture, left=0, top=0, right=0, bottom=0, place=None, corners_only=False):
         self.name = name
         self.picture = picture
         self.borders = (left, top, right, bottom)
         self.place = place
+        self.corners_only = corners_only
 
     def regions(self):
         """The regions as (hplacement, vplacement, x, y, width, height), x and y within the picture."""
@@ -142,6 +205,10 @@ class Frame:
         left, top, right, bottom = self.borders
         columns = [("left", 0, left), ("stretch", left, width - left - right), ("right", width - right, right)]
         rows = [("top", 0, top), ("stretch", top, height - top - bottom), ("bottom", height - bottom, bottom)]
+        if self.corners_only:
+            # What is between the corners is not drawn at all: the frame is laid over a control.
+            columns = [column for column in columns if column[0] != "stretch"]
+            rows = [row for row in rows if row[0] != "stretch"]
         return [
             (hplacement, vplacement, x, y, w, h)
             for vplacement, y, h in rows if h > 0
@@ -162,6 +229,80 @@ def rounded(color, size, radius):
 def switch(track, knob_x):
     """A whole switch: the track, a pill, and the knob around the pixel (knob_x, 26)."""
     return Picture(96, 52, (track, box(0, 0, 96, 52, 26)), (WHITE, disc(knob_x, 26, 20)))
+
+
+ICON = 56
+GLYPH = 40
+KEY_GLYPH = 32
+
+# A sheet of paper with its corner folded, in a picture of ICON pixels.
+PAGE = polygon((18, 12), (32, 12), (40, 20), (40, 44), (18, 44))
+PAGE_FOLD = polygon((32, 12), (40, 20), (32, 20))
+PAGE_LINES = union(box(22, 25, 14, 3, 1.5), box(22, 31, 14, 3, 1.5), box(22, 37, 9, 3, 1.5))
+
+# A mark that says yes, in a picture of GLYPH pixels and in one of a list's check box.
+TICK = stroke(3.5, (11, 20), (17, 26), (29, 13))
+BOX_TICK = stroke(3.5, (10, 18), (15.5, 23.5), (26, 12))
+
+
+def icon(color, *layers):
+    """The picture of a row of a list: a square with round corners, and a few shapes on it."""
+    return Picture(ICON, ICON, (color, box(0, 0, ICON, ICON, 14.5)), *layers)
+
+
+def list_icons():
+    """What a row of a list shows on its left, by the name an app gives it."""
+    folder = union(box(13, 16, 14, 10, 4), box(13, 21, 30, 21, 4))
+    picture_frame = box(12, 16, 32, 25, 4)
+    hills = polygon((15, 38), (23, 27), (28, 33), (33, 26), (41, 38))
+    notes = union(
+        disc(20, 38, 4), disc(34, 35, 4), box(22, 19, 3, 19), box(36, 16, 3, 19),
+        polygon((22, 17), (39, 14), (39, 20), (22, 23)))
+    return [
+        Frame("list.icon.folder", icon(ACCENT, (WHITE, folder))),
+        Frame("list.icon.file", icon(PAPER, (WHITE, PAGE), (PAPER_FOLD, PAGE_FOLD))),
+        Frame("list.icon.text", icon(PAPER, (WHITE, PAGE), (PAPER_FOLD, PAGE_FOLD), (PAPER, PAGE_LINES))),
+        Frame("list.icon.document", icon(DOCUMENT, (WHITE, PAGE), (PAPER_FOLD, PAGE_FOLD), (DOCUMENT, PAGE_LINES))),
+        Frame("list.icon.picture", icon(TILES[1], (WHITE, picture_frame), (TILES[1], union(hills, disc(21, 23, 2))))),
+        Frame("list.icon.music", icon(TILES[2], (WHITE, notes))),
+        Frame("list.icon.video", icon(VIDEO, (WHITE, box(12, 17, 32, 22, 5)), (VIDEO, polygon((24, 21), (34, 28), (24, 35))))),
+    ]
+
+
+def command_glyphs():
+    """What a command of a command bar shows over its name, by the name a layout gives it."""
+    folder = union(box(4, 7, 15, 9, 3), box(4, 11, 32, 23, 4))
+    plus = union(box(14, 21, 12, 3, 1.5), box(18.5, 16.5, 3, 12, 1.5))
+    square = box(5, 5, 30, 30, 7)
+    bin_body = cut(polygon((10, 14), (30, 14), (28, 35), (12, 35)), union(box(15.5, 18, 3, 13, 1.5), box(21.5, 18, 3, 13, 1.5)))
+    pencil = union(stroke(8, (14, 26), (27, 13)), polygon((7, 33), (8.5, 24.5), (15.5, 31.5)))
+    drive = union(outline(box(5, 11, 30, 18, 5), 3), disc(28, 20, 2), box(10, 18.5, 10, 3, 1.5))
+    shapes = {
+        "new-folder": cut(folder, plus),
+        "select": union(outline(square, 3), TICK),
+        "select-all": cut(square, TICK),
+        "sort": union(box(6, 9.5, 28, 3.5, 1.75), box(6, 18.25, 20, 3.5, 1.75), box(6, 27, 12, 3.5, 1.75)),
+        "delete": union(box(7, 9, 26, 3.5, 1.75), box(16, 5, 8, 5, 2), bin_body),
+        "rename": pencil,
+        "cancel": union(stroke(3.5, (10, 10), (30, 30)), stroke(3.5, (30, 10), (10, 30))),
+        "set-up": drive,
+    }
+    return [Frame(f"button.command.{name}", Picture(GLYPH, GLYPH, (WHITE, shape)), place=("center", "center")) for name, shape in shapes.items()]
+
+
+def key_glyphs():
+    """What the keys of the keyboard that type no character show."""
+    arrow = polygon((16, 4), (29, 17), (21.5, 17), (21.5, 27), (10.5, 27), (10.5, 17), (3, 17))
+    back = polygon((2, 16), (11, 6), (30, 6), (30, 26), (11, 26))
+    cross = union(stroke(2.5, (16, 12), (24, 20)), stroke(2.5, (24, 12), (16, 20)))
+    enter = union(stroke(3, (26, 8), (26, 19), (7, 19)), stroke(3, (13, 13), (7, 19), (13, 25)))
+    shapes = {
+        "shift": outline(arrow, 2.5),
+        "shift.on": arrow,
+        "backspace": union(outline(back, 2.5), cross),
+        "enter": enter,
+    }
+    return [Frame(f"button.key.{name}", Picture(KEY_GLYPH, KEY_GLYPH, (WHITE, shape)), place=("center", "center")) for name, shape in shapes.items()]
 
 
 def frames():
@@ -210,6 +351,27 @@ def frames():
         ("Screen, StatusBar and NavigationBar: their background, one flat color each", [
             Frame("window.screen", Picture(4, 4, (BACKGROUND, box(0, 0, 4, 4)))),
             Frame("window.bar", Picture(4, 4, (BAR, box(0, 0, 4, 4)))),
+        ]),
+        ("TouchList: the picture of a row, by the name an app gives it", list_icons()),
+        ("TouchList: the box of a row that can be marked, the thumb that says where the list is, and the screen's color around the corners of the card, laid over the rows", [
+            Frame("check.mark.off", Picture(36, 36, (OFF, outline(box(2, 2, 32, 32, 8.5), 3)))),
+            Frame("check.mark.on", Picture(36, 36, (ACCENT, box(2, 2, 32, 32, 8.5)), (WHITE, BOX_TICK))),
+            Frame("rail.vertical.thumb", Picture(6, 12, (OFF, box(0, 0, 6, 12, 3))), top=3, bottom=3),
+            Frame("list.mask", Picture(40, 40, (BACKGROUND, outside(box(0, 0, 40, 40, 18.5)))), 19, 19, 19, 19, corners_only=True),
+        ]),
+        ("CommandBar: the picture of a command, by the name a layout gives it", command_glyphs()),
+        ("Dialog: its card, its second button, the field a name is typed in and the mark where the next character goes", [
+            Frame("window.dialog", rounded(SURFACE, 56, 26), 27, 27, 27, 27),
+            Frame("button.quiet.normal", rounded(SURFACE_PRESSED, 36, 16), 17, 17, 17, 17),
+            Frame("button.quiet.pressed", rounded(QUIET_PRESSED, 36, 16), 17, 17, 17, 17),
+            Frame("input.normal", Picture(28, 28, (ACCENT, box(0, 0, 28, 28, 12.5)), (BACKGROUND, box(2, 2, 24, 24, 10.5))), 13, 13, 13, 13),
+            Frame("cursor.caret", Picture(3, 4, (WHITE, box(0, 0, 3, 4)))),
+        ]),
+        ("Keyboard: a key, the one under the finger, a key that types no character, and what those show", [
+            Frame("button.key.normal", rounded(SURFACE_PRESSED, 24, 10), 11, 11, 11, 11),
+            Frame("button.key.pressed", rounded(ACCENT, 24, 10), 11, 11, 11, 11),
+            Frame("button.key.quiet", rounded(SURFACE, 24, 10), 11, 11, 11, 11),
+            *key_glyphs(),
         ]),
     ]
 

@@ -54,13 +54,17 @@ internal abstract class AppElement
         Kind = kind;
     }
 
-    /// <summary>Sets what a label or a button says, the right side of a row, or what a text box holds.</summary>
+    /// <summary>
+    /// Sets what a label, a button or a command says, the right side of a row, what a text box
+    /// or a field holds, what a dialog says under its title, or what a list says while it has
+    /// no row.
+    /// </summary>
     public virtual void SetText(string text)
     {
         throw Missing("text");
     }
 
-    /// <summary>What <see cref="SetText"/> sets, as it is now: in a text box, what was typed.</summary>
+    /// <summary>What <see cref="SetText"/> sets, as it is now: in a text box or a field, what was typed.</summary>
     public virtual string GetText()
     {
         throw Missing("text");
@@ -73,6 +77,63 @@ internal abstract class AppElement
     public virtual void SetItems(IReadOnlyList<string> items)
     {
         throw Missing("items");
+    }
+
+    /// <summary>
+    /// Replaces the rows of a list by rows that may have a picture and a note, which clears
+    /// its selection and its marks.
+    /// </summary>
+    public virtual void SetRows(IReadOnlyList<ListItem> rows)
+    {
+        throw Missing("rows");
+    }
+
+    /// <summary>
+    /// Adds rows after the ones a list has. Its selection, its marks and the place it is
+    /// scrolled to stay.
+    /// </summary>
+    public virtual void AddRows(IReadOnlyList<ListItem> rows)
+    {
+        throw Missing("rows");
+    }
+
+    /// <summary>Scrolls a list no further than it takes to show a row whole.</summary>
+    public virtual void ShowRow(int index)
+    {
+        throw Missing("rows");
+    }
+
+    /// <summary>
+    /// Starts or stops the marking of a list: while it is marking, each row has a box a tap
+    /// marks. A list that starts or stops marking has no mark.
+    /// </summary>
+    public virtual void SetMarking(bool marking)
+    {
+        throw Missing("marks");
+    }
+
+    /// <summary>Marks a row of a list that is marking, or clears its mark. An index of -1 is every row.</summary>
+    public virtual void SetMark(int index, bool marked)
+    {
+        throw Missing("marks");
+    }
+
+    /// <summary>The rows of a list that are marked, from 0, in order.</summary>
+    public virtual IReadOnlyList<int> GetMarks()
+    {
+        throw Missing("marks");
+    }
+
+    /// <summary>Shows or hides a command bar, or opens or closes a dialog. It raises no event.</summary>
+    public virtual void SetShown(bool shown)
+    {
+        throw Missing("way to be shown or hidden");
+    }
+
+    /// <summary>Whether a command can be tapped. One that cannot is dimmed.</summary>
+    public virtual void SetEnabled(bool enabled)
+    {
+        throw Missing("enabled state");
     }
 
     /// <summary>

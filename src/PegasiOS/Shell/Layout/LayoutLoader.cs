@@ -7,6 +7,7 @@ using Aura.UI;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
+using Aura.UI.Skin;
 using PegasiOS.Shell.Controls;
 using PegasiOS.Wasm4;
 
@@ -15,14 +16,26 @@ namespace PegasiOS.Shell.Layout;
 /// <summary>
 /// Builds the controls of a layout file. The elements it knows:
 /// <list type="bullet">
-/// <item>Screen, the root: title. Its elements are stacked top to bottom.</item>
+/// <item>Screen, the root: title, onBack (Back was pressed: the screen is left only when the
+/// app's code asks for it). Its elements are stacked top to bottom.</item>
 /// <item>Label: id, text, color ("text", the default, or "dim").</item>
 /// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal Stack.</item>
 /// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).
 /// A Row can hold a Switch, on its right in place of its text: it then has a label only.</item>
 /// <item>Switch, in a Row: id, checked ("true" or "false", the default), onChange (a tap turned it).</item>
 /// <item>Slider, from 0 to 100: id, value (where its knob starts, 0 by default), onChange (the finger moved the knob).</item>
-/// <item>ListBox: id, rows (how many it shows, 4 by default), onChange (a tap selected another row).</item>
+/// <item>ListBox, which a finger scrolls: id, rows (how many rows of one line it has room for, 4 by
+/// default) or fill ("true": it takes the height the screen has left), onChange (a tap selected
+/// another row), onTap (a row was tapped), onHold (a finger stayed on a row), onMark (a tap
+/// turned a row's mark, while the list is marking), onEnd (the list is within its own height
+/// of its last row: the time to add the rows that follow).</item>
+/// <item>CommandBar, of one to five Command elements: id, hidden ("true": it is not shown until
+/// the app's code shows it). Command: id, icon (the name of one of the system's pictures for a
+/// command), text (the word under it), onClick.</item>
+/// <item>Dialog, shown over the screen when the app's code opens it: id, title, text, accept
+/// (what the button that goes on says: without it the dialog only tells), cancel (what its
+/// other button says, "Cancel" by default), onAccept. It can hold one TextField, which the
+/// keyboard on the screen types in: id.</item>
 /// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
 /// <item>AuraButton, a button of the UI kit as Aura draws it: id, text, onClick.</item>
 /// <item>TextBox, the UI kit's, which a keyboard types in: id, text (what it holds at first), onEnter.</item>
@@ -48,15 +61,27 @@ internal static class LayoutLoader
     private const int DefaultSpacing = 24;
     private const int DefaultListRows = 4;
 
+    /// <summary>Space between a dialog and each side of the screen's content.</summary>
+    private const int DialogMargin = 24;
+    private const string DefaultCancelText = "Cancel";
+
     /// <summary>Builds the elements of the root element, into the layout.</summary>
     /// <exception cref="InvalidDataException">The file is wrong.</exception>
     public static void BuildScreen(NanoXMLNode screen, AppLayout layout)
     {
-        CheckAttributes(screen, layout, "title");
+        CheckAttributes(screen, layout, "title", "onBack");
         layout.Title = Attribute(screen, "title") ?? throw layout.Error("<Screen> has no title.");
+        layout.BackEvent = Attribute(screen, "onBack");
 
         foreach (NanoXMLNode element in screen.SubNodes)
         {
+            if (element.Name == "Dialog")
+            {
+                // Over the screen, and in no place among its elements.
+                BuildDialog(element, layout);
+                continue;
+            }
+
             layout.Nodes.Add(element.Name == "Stack" ? BuildStack(element, layout) : BuildControl(element, layout, false));
         }
     }
@@ -109,6 +134,12 @@ internal static class LayoutLoader
                 return BuildSlider(element, layout);
             case "ListBox":
                 return BuildList(element, layout);
+            case "CommandBar":
+                return BuildCommandBar(element, layout);
+            case "Command":
+                throw layout.Error("<Command> is not in a <CommandBar>.");
+            case "TextField":
+                throw layout.Error("<TextField> is not in a <Dialog>.");
             case "AuraButton":
                 return BuildAuraButton(element, layout);
             case "TextBox":
@@ -338,7 +369,13 @@ internal static class LayoutLoader
 
     private static ControlNode BuildList(NanoXMLNode element, AppLayout layout)
     {
-        CheckAttributes(element, layout, "id", "rows", "onChange");
+        CheckAttributes(element, layout, "id", "rows", "fill", "onChange", "onTap", "onHold", "onMark", "onEnd");
+
+        bool fills = Flag(element, "fill", layout);
+        if (fills && Attribute(element, "rows") is not null)
+        {
+            throw layout.Error("a <ListBox> has rows or fills the screen, not both.");
+        }
 
         int rows = Number(element, "rows", DefaultListRows, layout);
         if (rows < 1)
@@ -348,11 +385,19 @@ internal static class LayoutLoader
 
         TouchList list = new(0, 0, layout.ContentWidth, rows)
         {
-            Changed = layout.Handler(Attribute(element, "onChange"))
+            Changed = layout.Handler(Attribute(element, "onChange")),
+            Tapped = layout.Handler(Attribute(element, "onTap")),
+            Held = layout.Handler(Attribute(element, "onHold")),
+            Marked = layout.Handler(Attribute(element, "onMark")),
+            Ended = layout.Handler(Attribute(element, "onEnd"))
         };
 
         ControlNode node = layout.AddControl(list);
         node.HorizontalAlignment = Alignment.Stretch;
+        if (fills)
+        {
+            node.Height = LayoutNode.Star;
+        }
 
         string? id = Attribute(element, "id");
         if (id is not null)
@@ -361,6 +406,115 @@ internal static class LayoutLoader
         }
 
         return node;
+    }
+
+    private static ControlNode BuildCommandBar(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "hidden");
+
+        CommandBar bar = new(0, 0, layout.ContentWidth);
+        ControlNode node = layout.AddControl(bar);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        foreach (NanoXMLNode child in element.SubNodes)
+        {
+            if (child.Name != "Command")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <CommandBar>: a CommandBar holds Commands.");
+            }
+
+            if (bar.Count == CommandBar.MaxCommands)
+            {
+                throw layout.Error($"a <CommandBar> holds {CommandBar.MaxCommands} Commands at most.");
+            }
+
+            CheckAttributes(child, layout, "id", "icon", "text", "onClick");
+            string icon = Attribute(child, "icon") ?? throw layout.Error("<Command> has no icon.");
+            Frame glyph = CommandGlyphs.Find(icon) ?? throw layout.Error($"icon=\"{icon}\": the system has no such picture for a command.");
+            Command command = bar.Add(glyph, Attribute(child, "text") ?? string.Empty);
+            command.Click = layout.Handler(Attribute(child, "onClick"));
+
+            string? commandId = Attribute(child, "id");
+            if (commandId is not null)
+            {
+                layout.Register(new CommandElement(commandId, command));
+            }
+        }
+
+        if (bar.Count == 0)
+        {
+            throw layout.Error("a <CommandBar> holds one Command at least.");
+        }
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new CommandBarElement(id, layout, bar));
+        }
+
+        if (Flag(element, "hidden", layout))
+        {
+            layout.SetShown(bar, false);
+        }
+
+        return node;
+    }
+
+    private static void BuildDialog(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "title", "text", "accept", "cancel", "onAccept");
+
+        string id = Attribute(element, "id") ?? throw layout.Error("<Dialog> has no id: nothing could open it.");
+        string title = Attribute(element, "title") ?? throw layout.Error("<Dialog> has no title.");
+        string? accept = Attribute(element, "accept");
+        if (accept is null && Attribute(element, "onAccept") is not null)
+        {
+            throw layout.Error($"the <Dialog> '{id}' has an onAccept and no accept: it has no button to go on with.");
+        }
+
+        NanoXMLNode? field = DialogField(element, layout);
+        if (field is not null)
+        {
+            CheckAttributes(field, layout, "id");
+        }
+
+        Dialog dialog = new(layout.ContentWidth - (DialogMargin * 2), title, accept, Attribute(element, "cancel") ?? DefaultCancelText, field is not null)
+        {
+            Accepted = layout.Handler(Attribute(element, "onAccept"))
+        };
+
+        dialog.Closing = () => layout.Close(dialog);
+        dialog.Message = Attribute(element, "text") ?? string.Empty;
+        layout.Dialogs.Add(dialog);
+        layout.Register(new DialogElement(id, layout, dialog));
+
+        string? fieldId = field is null ? null : Attribute(field, "id");
+        if (fieldId is not null && dialog.Field is not null)
+        {
+            layout.Register(new TextFieldElement(fieldId, dialog.Field));
+        }
+    }
+
+    /// <summary>The TextField a Dialog holds, null when it holds nothing.</summary>
+    private static NanoXMLNode? DialogField(NanoXMLNode dialog, AppLayout layout)
+    {
+        NanoXMLNode? found = null;
+        foreach (NanoXMLNode child in dialog.SubNodes)
+        {
+            if (child.Name != "TextField")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Dialog>: a Dialog holds a TextField, or nothing.");
+            }
+
+            if (found is not null)
+            {
+                throw layout.Error("a <Dialog> holds one <TextField> at most.");
+            }
+
+            found = child;
+        }
+
+        return found;
     }
 
     private static ControlNode BuildWasm4(NanoXMLNode element, AppLayout layout)

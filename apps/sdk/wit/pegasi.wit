@@ -10,16 +10,80 @@ interface app {
   /// have stops the app.
   find: func(id: string) -> u32;
 
-  /// What a Label, a Button or an AuraButton says, the value on the right of a Row, or the
-  /// text a TextBox holds.
+  /// What a Label, a Button, an AuraButton or a Command says, the value on the right of a
+  /// Row, the text a TextBox or a TextField holds, what a Dialog says under its title, or
+  /// what a ListBox says while it has no row.
   set-text: func(element: u32, text: string);
 
-  /// What set-text sets, as it is now: in a TextBox, what was typed.
+  /// What set-text sets, as it is now: in a TextBox or a TextField, what was typed.
   text: func(element: u32) -> string;
 
-  /// The rows of a ListBox. In a row, a tab separates the title, on the left, from the
-  /// detail, on the right. It clears the selection.
+  /// The rows of a ListBox, each one line. In a row, a tab separates the title, on the
+  /// left, from the detail, on the right. It clears the selection and the marks.
   set-items: func(element: u32, items: list<string>);
+
+  /// The pictures of the system a row of a ListBox can have on its left.
+  enum row-icon {
+    none,
+    folder,
+    /// A file that is none of the kinds after it.
+    file,
+    document,
+    music,
+    picture,
+    text,
+    video,
+  }
+
+  /// A row of a ListBox that has more than a title.
+  record list-row {
+    icon: row-icon,
+    title: string,
+    /// A second line under the title, dimmer. Empty for none.
+    note: string,
+    /// What the right of the row says, dimmer. Empty for nothing.
+    detail: string,
+  }
+
+  /// The rows of a ListBox, 1024 at most. It clears the selection and the marks. The list
+  /// stays where it was scrolled to, as far as the new rows go.
+  set-rows: func(element: u32, rows: list<list-row>);
+
+  /// Rows after the ones a ListBox has. Its selection, its marks and the place it is
+  /// scrolled to stay. With the list's onEnd event, which says the list is near its last
+  /// row, it fills a long list as it is read, a part in each call.
+  add-rows: func(element: u32, rows: list<list-row>);
+
+  /// Scrolls a ListBox no further than it takes to show a row whole.
+  show-row: func(element: u32, index: s32);
+
+  /// Starts the marking of a ListBox, or stops it. While a list is marking, each row has a
+  /// box, and a tap marks the row or clears its mark where it would select the row. A list
+  /// that starts or stops marking has no mark.
+  set-marking: func(element: u32, marking: bool);
+
+  /// Marks a row of a ListBox that is marking, or clears its mark. An index of -1 is every
+  /// row. It raises no event.
+  set-mark: func(element: u32, index: s32, marked: bool);
+
+  /// The rows of a ListBox that are marked, from 0, in order.
+  marks: func(element: u32) -> list<s32>;
+
+  /// Shows a CommandBar, or opens a Dialog over the screen, in place of the one that is
+  /// open. It raises no event.
+  show: func(element: u32);
+
+  /// Hides a CommandBar, whose place the other elements take, or closes a Dialog. It raises
+  /// no event.
+  hide: func(element: u32);
+
+  /// Whether a Command can be tapped. One that cannot is dimmed.
+  set-enabled: func(element: u32, enabled: bool);
+
+  /// Leaves the app's screen for the one it was opened from, once the action that asked
+  /// returns. The app stays loaded. An app whose layout names an event for Back (onBack) is
+  /// the one that leaves its screen.
+  leave: func();
 
   /// The row selected in a ListBox, from 0, or -1 for none.
   selected-index: func(element: u32) -> s32;
@@ -183,8 +247,6 @@ interface storage {
     not-found,
     /// Something has that path already.
     already-exists,
-    /// The folder still holds something.
-    not-empty,
     /// The text is not a path of the volume, names its root where a root cannot be, or ends
     /// with a name the volume does not keep as it is written.
     bad-path,
@@ -203,14 +265,22 @@ interface storage {
     size: u64,
   }
 
-  /// What a folder holds.
+  /// The order a folder is listed in. Folders come before files in each.
+  enum folder-order {
+    /// By name, without regard to case.
+    name,
+    /// The largest files first. Folders, which have no size, by name.
+    size,
+  }
+
+  /// A part of what a folder holds.
   record folder-listing {
     /// done, or why there are no entries.
     %result: file-result,
-    /// The entries, in the order the volume keeps them: 1024 at most.
+    /// The entries asked for, as far as the folder goes.
     entries: list<folder-entry>,
-    /// The folder holds more entries than are listed.
-    truncated: bool,
+    /// How many entries the folder holds in all.
+    total: u32,
   }
 
   /// What the storage is ready for now.
@@ -220,16 +290,27 @@ interface storage {
   /// a disk in any other state, which is left as it is.
   set-up: func() -> file-result;
 
-  /// What a folder holds. It answers not-found for a path no folder has.
-  read-folder: func(path: string) -> folder-listing;
+  /// A part of what a folder holds: of the folder listed in that order, the entries from
+  /// the place "first", from 0, and "count" of them at most. The system gives 1024 entries
+  /// at most in one answer. An app reads a long folder a part at a time: taking an entry in
+  /// costs its code far more than listing it costs the system. It answers not-found for a
+  /// path no folder has.
+  read-folder: func(path: string, order: folder-order, first: u32, count: u32) -> folder-listing;
 
   /// Makes an empty folder. The folder it goes in must be there. The phone's volume is FAT,
   /// which keeps no name with one of " * : < > ? | in it, with a space at either end or with a
   /// dot at the end: such a name is a bad-path.
   create-folder: func(path: string) -> file-result;
 
-  /// Deletes a file, or a folder that holds nothing. The volume's root is a bad-path.
+  /// Deletes a file, or a folder with all it holds. The volume's root is a bad-path. When
+  /// it answers failed, a part of what the folder held may be gone.
   delete: func(path: string) -> file-result;
+
+  /// Gives a file or a folder another name, in the folder it is in. The name is one name,
+  /// with no "/" in it: nothing moves to another folder. It answers already-exists when
+  /// something else in the folder has that name, and bad-path for a name the volume does not
+  /// keep as it is written, as create-folder does.
+  rename: func(path: string, name: string) -> file-result;
 }
 
 /// The WASM-4 consoles of the app's layout (wasm4.org), its Wasm4 elements. A console runs a

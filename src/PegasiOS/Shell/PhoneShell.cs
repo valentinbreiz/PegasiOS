@@ -120,10 +120,25 @@ internal sealed class PhoneShell
         Show(screen);
     }
 
-    /// <summary>Returns to the screen the current one was opened from. Nothing on the home screen.</summary>
+    /// <summary>
+    /// Back was pressed: the screen shown does what it has to do of it, and when it has
+    /// nothing, the shell returns to the screen it was opened from. Nothing on the home screen.
+    /// </summary>
     public void Back()
     {
-        if (_history.Count <= 1)
+        if (_history.Count > 1 && !Current.TakesBack())
+        {
+            Leave(Current);
+        }
+    }
+
+    /// <summary>
+    /// Returns from a screen to the one it was opened from, without asking it. Nothing when it
+    /// is not the one shown, or is the home screen.
+    /// </summary>
+    public void Leave(Screen screen)
+    {
+        if (_history.Count <= 1 || !ReferenceEquals(screen, Current))
         {
             return;
         }
@@ -134,14 +149,14 @@ internal sealed class PhoneShell
     }
 
     /// <summary>
-    /// Takes a screen out of the history, for an app that ended: Back from it when it is the
-    /// one shown, else Back will not return to it.
+    /// Takes a screen out of the history, for an app that ended: the shell leaves it when it
+    /// is the one shown, else Back will not return to it.
     /// </summary>
     public void Close(Screen screen)
     {
         if (ReferenceEquals(screen, Current))
         {
-            Back();
+            Leave(screen);
             return;
         }
 
@@ -245,8 +260,10 @@ internal sealed class PhoneShell
 
     private void Show(Screen screen)
     {
-        screen.Shown();
+        // Shown after it is shown: showing a screen shows every control it holds, and the
+        // screen then hides the ones that were hidden.
         screen.Visible = true;
+        screen.Shown();
         screen.MarkDirty();
         _navigationBar.CanGoBack = _history.Count > 1;
 

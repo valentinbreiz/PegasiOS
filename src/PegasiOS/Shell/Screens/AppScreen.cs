@@ -3,12 +3,12 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using Cosmos.Kernel.System.Diagnostics;
 using PegasiOS.Apps;
 using PegasiOS.Apps.Wasm;
+using PegasiOS.Shell.Controls;
 using PegasiOS.Shell.Layout;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
@@ -24,6 +24,11 @@ namespace PegasiOS.Shell.Screens;
 /// An app whose code stops (a trap, a call the system refused) keeps its last picture, with
 /// the reason under it: the shell goes on. Opening it again starts it again.
 /// </para>
+/// <para>
+/// While a dialog of the app's layout is open, the screen shows a layer with it and nothing
+/// else takes the finger. Back leaves the dialog first, then is the app's when its layout
+/// names an event for it, and leaves the screen otherwise.
+/// </para>
 /// </summary>
 internal sealed class AppScreen : Screen
 {
@@ -38,6 +43,9 @@ internal sealed class AppScreen : Screen
 
     private AppLayout? _layout;
     private WasmApp? _app;
+
+    /// <summary>What shows the layout's dialogs over the screen, null for a layout that has none.</summary>
+    private DialogLayer? _dialogs;
 
     /// <summary>
     /// True once the screen tried to load its app, until the app is unloaded: a failed load is
@@ -80,14 +88,96 @@ internal sealed class AppScreen : Screen
         if (_loaded && _app is null)
         {
             Unload();
+            return;
         }
+
+        // The shell showed every control the screen holds: what was hidden is hidden again.
+        _layout?.HideHidden();
+        _dialogs?.Arrange();
     }
 
-    /// <summary>The controls take the finger, and their events run the app's code.</summary>
+    /// <summary>
+    /// The controls take the finger, and their events run the app's code. While a dialog is
+    /// open, it is the only one that does.
+    /// </summary>
     public override void Update()
     {
-        base.Update();
+        DialogLayer? dialogs = _dialogs;
+        if (dialogs?.Open is null)
+        {
+            base.Update();
+        }
+        else
+        {
+            dialogs.Update();
+        }
+
         Settle();
+    }
+
+    /// <summary>While a dialog is open, only its layer is drawn again: what changes under it shows when it closes.</summary>
+    public override bool RefreshDirty()
+    {
+        DialogLayer? dialogs = _dialogs;
+        if (dialogs?.Open is null)
+        {
+            return base.RefreshDirty();
+        }
+
+        bool dirty = IsDirty() || ForceDirty;
+        dirty |= dialogs.RefreshDirty();
+        if (dirty)
+        {
+            MarkDirty();
+        }
+
+        return dirty;
+    }
+
+    public override void Draw()
+    {
+        DialogLayer? dialogs = _dialogs;
+        if (dialogs?.Open is null)
+        {
+            base.Draw();
+            return;
+        }
+
+        // The layer covers the screen, with the screen as it was when the dialog opened.
+        dialogs.Draw(this);
+        dialogs.MarkCleaned();
+    }
+
+    /// <summary>
+    /// Back leaves the dialog that is open. With none, it runs the app's code when the layout
+    /// names an event for it and the app answers it: the app then leaves its screen itself.
+    /// </summary>
+    public override bool TakesBack()
+    {
+        WasmApp? app = _app;
+        AppLayout? layout = _layout;
+        if (app is null || layout is null)
+        {
+            return false;
+        }
+
+        Dialog? open = layout.OpenDialog;
+        if (open is not null)
+        {
+            open.Cancel();
+            Settle();
+            return true;
+        }
+
+        string? back = layout.BackEvent;
+        if (back is null || !app.HasAction(back))
+        {
+            return false;
+        }
+
+        app.Raise(back);
+        Settle();
+        return true;
     }
 
     public override void Tick(DateTime now)
@@ -108,7 +198,8 @@ internal sealed class AppScreen : Screen
 
     /// <summary>
     /// Does what the app's code asked for or caused while it ran, once it has returned: the
-    /// app stopped, the app asked for its own end, or a control wants another size.
+    /// app stopped, the app asked for its own end, a control wants another size, a dialog was
+    /// opened or closed, or the app asked to leave its screen.
     /// </summary>
     private void Settle()
     {
@@ -128,10 +219,41 @@ internal sealed class AppScreen : Screen
             Unload();
             Shell.Close(this);
         }
-        else if (layout.ChangedSincePlaced())
+        else
         {
-            Place(layout);
+            if (layout.ChangedSincePlaced())
+            {
+                Place(layout);
+            }
+
+            ShowDialogs(layout);
+            if (layout.LeaveRequested)
+            {
+                layout.LeaveRequested = false;
+                Shell.Leave(this);
+            }
         }
+    }
+
+    /// <summary>Puts the layer over the screen with the dialog the layout has open, or takes it off.</summary>
+    private void ShowDialogs(AppLayout layout)
+    {
+        DialogLayer? dialogs = _dialogs;
+        Dialog? wanted = layout.OpenDialog;
+        if (dialogs is null || ReferenceEquals(wanted, dialogs.Open))
+        {
+            return;
+        }
+
+        dialogs.Hide();
+        if (wanted is not null)
+        {
+            // The screen as it is now, without the layer, for the layer to dim.
+            base.Draw();
+            dialogs.Show(wanted, GetBuffer());
+        }
+
+        MarkDirty();
     }
 
     private void Load()
@@ -146,7 +268,7 @@ internal sealed class AppScreen : Screen
             WasmApp app = new(_engine, module, layout, _package.Interfaces, Shell.Services, WriteLine);
             long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
-            // The app is whole: its layout goes on the screen.
+            // The app is whole: its layout goes on the screen, and its dialogs over it.
             AddTitle(layout.Title);
             foreach (Component control in layout.Controls)
             {
@@ -156,6 +278,12 @@ internal sealed class AppScreen : Screen
             foreach (LayoutNode node in layout.Nodes)
             {
                 AddNode(node);
+            }
+
+            if (layout.Dialogs.Count > 0)
+            {
+                _dialogs = new DialogLayer(Width, Height, layout.Dialogs);
+                AddChild(_dialogs);
             }
 
             Place(layout);
@@ -187,6 +315,9 @@ internal sealed class AppScreen : Screen
                 Log.WriteNumber(milliseconds);
                 Log.WriteString(" ms\n");
             }
+
+            // What the app's start showed, hid or opened is in place for the first picture.
+            Settle();
         }
         catch (Exception ex)
         {
@@ -259,6 +390,7 @@ internal sealed class AppScreen : Screen
     {
         _app = null;
         _ending = false;
+        _dialogs?.Hide();
         EndProcess();
 
         Log.WriteString("[PegasiOS] app ");
@@ -268,42 +400,9 @@ internal sealed class AppScreen : Screen
         Log.WriteString(reason);
         Log.WriteString("\n");
 
-        Add(new Label(Wrap(what + reason), Palette.DimText, 0, 0), Alignment.Start);
+        string notice = string.Join('\n', TextLines.Wrap(what + reason, NoticeColumns, NoticeLines));
+        Add(new Label(notice, Palette.DimText, 0, 0), Alignment.Start);
         Arrange();
-    }
-
-    /// <summary>Cuts a text into lines the screen is wide enough for, at spaces where it can.</summary>
-    private static string Wrap(string text)
-    {
-        StringBuilder lines = new();
-        int start = 0;
-        for (int line = 0; line < NoticeLines && start < text.Length; line++)
-        {
-            int length = Math.Min(NoticeColumns, text.Length - start);
-            if (start + length < text.Length)
-            {
-                // Back to the last space of the line, unless the line is one long word.
-                int space = text.LastIndexOf(' ', start + length - 1, length);
-                if (space > start)
-                {
-                    length = space - start;
-                }
-            }
-
-            if (line > 0)
-            {
-                lines.Append('\n');
-            }
-
-            lines.Append(text, start, length);
-            start += length;
-            while (start < text.Length && text[start] == ' ')
-            {
-                start++;
-            }
-        }
-
-        return lines.ToString();
     }
 
     /// <summary>Drops the app and its controls: the screen is as before it was first opened.</summary>
@@ -311,6 +410,7 @@ internal sealed class AppScreen : Screen
     {
         _app = null;
         _layout = null;
+        _dialogs = null;
         _loaded = false;
         _ending = false;
         EndProcess();

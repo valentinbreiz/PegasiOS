@@ -42,7 +42,7 @@ internal class Container : Component
     /// it on its root containers once the frame's updates are done, before the frame is drawn.
     /// </summary>
     /// <returns>True when the container has to be drawn again.</returns>
-    public bool RefreshDirty()
+    public virtual bool RefreshDirty()
     {
         bool dirty = IsDirty() || ForceDirty;
         for (int i = 0; i < Children.Count; i++)

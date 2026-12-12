@@ -3,6 +3,8 @@
 using System;
 using Aura.UI.Skin;
 using Cosmos.Kernel.System.Diagnostics;
+using Cosmos.Kernel.System.Graphics;
+using Rectangle = System.Drawing.Rectangle;
 
 namespace PegasiOS.Shell;
 
@@ -40,5 +42,28 @@ internal static class ShellSkin
     {
         ThemeManager theme = s_theme ?? throw new InvalidOperationException("The shell's skin is not loaded.");
         return theme.GetFrame(name);
+    }
+
+    /// <summary>
+    /// Draws a frame that is one picture in the middle of a rectangle of a canvas, at its own
+    /// size and faded: what a control shows of a glyph it cannot be used with now.
+    /// </summary>
+    /// <param name="opacity">From 0, nothing, to 255, the picture as the skin has it.</param>
+    public static void DrawGlyph(Canvas canvas, Frame glyph, int x, int y, int width, int height, byte opacity)
+    {
+        if (glyph.Regions.Length == 0)
+        {
+            return;
+        }
+
+        Frame.Region region = glyph.Regions[0];
+        Aura.UI.Rectangle source = region.SourceRegion;
+        if (region.Texture is null || source is null)
+        {
+            return;
+        }
+
+        Rectangle destination = new(x + ((width - source.Width) / 2), y + ((height - source.Height) / 2), source.Width, source.Height);
+        canvas.DrawImage(region.Texture, destination, new Rectangle(source.Left, source.Top, source.Width, source.Height), opacity);
     }
 }

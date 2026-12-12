@@ -186,7 +186,7 @@ internal static class Program
 ```
 About: main.wasm 35113 bytes, About.xml main.wasm package.xml
 CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
-Files: main.wasm 90188 bytes, Files.xml main.wasm package.xml
+Files: main.wasm 111568 bytes, Files.xml main.wasm package.xml
 Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
 TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
 NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
@@ -232,7 +232,7 @@ What follows from it:
 - Return soon. The phone has one loop and waits for the call, so nothing else moves on the screen until it returns. A call that runs past 20 million instructions stops the app. That is a little over two seconds in the virtual machine.
 - A timer runs only while the app is on the screen, since the system calls no other app. One that came due several times while another screen was shown runs once when the app is back.
 - A timer runs for the first time one period after `App.Every`. Call the action yourself in `Start`, as `ShowUptime()` here, for a screen that is filled at once.
-- Back and Home leave the app where it is: opened again, it has kept its fields and its screen. An app the Task Manager ended, or one that stopped, starts again from `Start`.
+- Back and Home leave the app where it is: opened again, it has kept its fields and its screen. An app the Task Manager ended, or one that stopped, starts again from `Start`. An app can have Back for itself: see [Back](#back).
 - An event of the layout the code gave no action for does nothing, and leaves a line in the log: `[Laps] the event 'clear' has no action`.
 
 ## The screen
@@ -241,14 +241,18 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 
 | Element | Attributes | Event | What the code does with it |
 |---|---|---|---|
-| `Screen`, the root | `title` | | |
+| `Screen`, the root | `title` | `onBack` | `App.Leave()` |
 | `Label` | `id`, `text`, `color` (`text` or `dim`) | | `SetText` |
 | `Button` | `id`, `text` | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
 | `Switch`, in a `Row` | `id`, `checked` (`true` or `false`, off when left out) | `onChange` | `Checked` |
 | `Slider` | `id`, `value` (where its knob starts, from 0 to 100) | `onChange` | `Value` |
-| `ListBox` | `id`, `rows` (how many it shows, 4 when left out) | `onChange` | `SetItems`, `SelectedIndex` |
+| `ListBox` | `id`, `rows` (how many it has room for, 4 when left out) or `fill` (`true`: it takes the height the screen has left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` | `SetItems`, `SetRows`, `AddRows`, `SelectedIndex`, `ShowRow`, `Marking`, `SetMark`, `SetAllMarks`, `GetMarks`, `SetText` |
+| `CommandBar`, of one to five `Command` elements | `id`, `hidden` (`true`: not shown until the code shows it) | | `Show`, `Hide` |
+| `Command` | `id`, `icon`, `text` | `onClick` | `SetText`, `Enabled` |
+| `Dialog` | `id`, `title`, `text`, `accept`, `cancel` | `onAccept` | `Show`, `Hide`, `SetText` |
+| `TextField`, in a `Dialog` | `id` | | `GetText`, `SetText` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
 | `AuraButton` | `id`, `text` | `onClick` | `SetText` |
 | `TextBox` | `id`, `text` (what it holds at first) | `onEnter` | `GetText`, `SetText` |
@@ -257,24 +261,142 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
-A `Switch` sits on the right of a `Row`, in place of its text: `<Row label="Sound"><Switch id="sound" onChange="soundChanged" /></Row>`. Such a row has a label and nothing else. An `AuraButton` and a `TextBox` are a button and a text box of Aura's UI kit, with the kit's own look. A `TextBox` takes the keys of a keyboard on the dock: the phone has no keyboard on its screen yet.
+A `Switch` sits on the right of a `Row`, in place of its text: `<Row label="Sound"><Switch id="sound" onChange="soundChanged" /></Row>`. Such a row has a label and nothing else. An `AuraButton` and a `TextBox` are a button and a text box of Aura's UI kit, with the kit's own look. A `TextBox` takes the keys of a keyboard on the dock. The phone's own keyboard, on its screen, types in the `TextField` of a `Dialog`: see [A dialog](#a-dialog).
 
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
-- `SetText(text)` sets what a `Label`, a `Button` or an `AuraButton` says, the value of a `Row`, or the text a `TextBox` holds.
-- `GetText()` gives the same text back as it is now: in a `TextBox`, what was typed.
-- `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right.
+- `SetText(text)` sets what a `Label`, a `Button`, an `AuraButton` or a `Command` says, the value of a `Row`, the text a `TextBox` or a `TextField` holds, what a `Dialog` says under its title, or what a `ListBox` says while it has no row.
+- `GetText()` gives the same text back as it is now: in a `TextBox` or a `TextField`, what was typed.
+- `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right. [A list](#a-list) has the rows with a picture, the marks and the rest.
 - `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
 - `Checked` is whether a `Switch` is on. Setting it raises no event.
 - `Value` is where the knob of a `Slider` is, from 0 to 100. Setting it raises no event, and a value outside is brought back to the nearest.
 - `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
-An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, when a tap turns a `Switch`, and each time the finger moves the knob of a `Slider` to another value. `onEnter` is raised by the Enter key in a `TextBox`. A `ListBox` shows its first `rows` rows and does not scroll yet, which is why Laps puts the last lap first.
+An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, when a tap turns a `Switch`, and each time the finger moves the knob of a `Slider` to another value. `onEnter` is raised by the Enter key in a `TextBox`. A `ListBox` has room for `rows` rows and a finger scrolls the others into it. Laps puts the last lap first, where it shows without a finger.
 
 The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Switch` that is not in a `Row`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
 
 ```
 Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
+```
+
+### A list
+
+A `ListBox` has room for `rows` rows of one line, or takes the height the screen has left with `fill="true"`. A finger scrolls it: the rows follow the finger and go on a little after it lifts, and a thumb on the right says where the list is.
+
+`SetItems` gives rows of one line. `SetRows` gives each row what a `ListRow` has: one of the system's pictures (a `RowIcon`: `Folder`, `File`, `Document`, `Music`, `Picture`, `Text`, `Video`, or `None`), a title, a note under it and a detail on the right. An empty text leaves its place empty.
+
+```csharp
+s_list.SetRows(
+[
+    new ListRow(RowIcon.Folder, "Documents", "Folder", string.Empty),
+    new ListRow(RowIcon.Music, "Night drive.mp3", "Music", "4.2 MB"),
+]);
+```
+
+Beside `onChange`, a list has four events:
+
+| Event | When | What the code reads |
+|---|---|---|
+| `onTap` | a row was tapped, the selected one or another | `SelectedIndex` |
+| `onHold` | a finger stayed half a second on a row | `SelectedIndex` |
+| `onMark` | a tap turned a row's mark, while the list is marking | `GetMarks()` |
+| `onEnd` | the list is within its own height of its last row | |
+
+A list that is marking has a box on each row, and a tap marks a row where it would select it. `Marking = true` starts it and `Marking = false` ends it, and both clear the marks. `SetMark(row, marked)` and `SetAllMarks(marked)` mark from the code, and `GetMarks()` gives the rows that are marked, in order. The list does not say whether it is marking: the code keeps that, as `s_selecting` here.
+
+```csharp
+App.On("hold", () =>
+{
+    s_selecting = true;
+    s_list.Marking = true;
+    s_list.SetMark(s_list.SelectedIndex, true);
+});
+App.On("delete", () =>
+{
+    foreach (int row in s_list.GetMarks())
+    {
+        App.Log($"row {row} is marked");
+    }
+
+    s_selecting = false;
+    s_list.Marking = false;
+});
+```
+
+A list takes 1024 rows in one call, and a row costs the code time: a call that fills a list of a thousand may not return within what a call may run. So a long list is filled a part at a time. `onEnd` says the finger is near the last row, and `AddRows` adds rows after the ones the list has, and leaves the selection, the marks and the place the list is scrolled to. This adds the 48 entries of a folder that follow the ones read, with [`Storage`](#the-systems-interfaces):
+
+```csharp
+App.On("more", () =>
+{
+    FolderListing next = Storage.ReadFolder("/Music", FolderOrder.Name, s_read, 48);
+    List<ListRow> rows = [];
+    foreach (FolderEntry entry in next.Entries)
+    {
+        rows.Add(new ListRow(entry.Folder ? RowIcon.Folder : RowIcon.Music, entry.Name, string.Empty, string.Empty));
+    }
+
+    s_list.AddRows(rows);
+    s_read += rows.Count;
+});
+```
+
+`ShowRow(row)` scrolls no further than it takes to show a row whole, and `SetText` sets what the list says in its middle while it has no row.
+
+### A bar of commands
+
+A `CommandBar` is a row of one to five `Command` elements, each a picture over a word. Put it last, under a list that fills the screen, and it is at the bottom, where a thumb reaches. The pictures are the system's: `new-folder`, `select`, `select-all`, `sort`, `rename`, `delete`, `cancel` and `set-up`.
+
+```xml
+<CommandBar id="bar">
+  <Command icon="new-folder" text="New" onClick="new" />
+  <Command id="delete" icon="delete" text="Delete" onClick="delete" />
+</CommandBar>
+```
+
+`Enabled = false` dims a command, which then does not answer a tap. A screen can have several bars and show one at a time: a bar with `hidden="true"` is not shown until the code calls `Show()`, and `Hide()` gives its place to the other elements.
+
+### A dialog
+
+A `Dialog` is not on the screen until the code opens it, with `Show()`. It then covers the screen: a card with its `title`, its `text` and two buttons. The first says `cancel`, or `Cancel` when the attribute is left out, and closes the dialog. The second says `accept`, closes the dialog and raises `onAccept`. A dialog with no `accept` has one button and only tells. `SetText` changes what a dialog says, and Back closes it as its first button does.
+
+A `Dialog` can hold one `TextField`. The phone's keyboard then shows under the dialog and types in the field, and Enter does what the second button does.
+
+```xml
+<Dialog id="name-dialog" title="New note" accept="Create" onAccept="create">
+  <TextField id="name" />
+</Dialog>
+```
+
+```csharp
+App.On("new", () =>
+{
+    s_name.SetText(string.Empty);
+    s_dialog.Show();
+});
+App.On("create", () => App.Log($"create {s_name.GetText()}"));
+```
+
+The dialog is closed by the time `create` runs. To ask again, for a name that will not do, set what the dialog says and show it again: the field has kept what was typed.
+
+### Back
+
+Back leaves an app's screen, and the app waits where it was. A `Screen` with `onBack="back"` gets that event in place of it, and its code says what Back does: `App.Leave()` leaves the screen, once the action has returned. A dialog that is open takes Back first, and Home always leaves.
+
+```csharp
+App.On("back", () =>
+{
+    if (s_selecting)
+    {
+        s_selecting = false;
+        s_list.Marking = false;
+    }
+    else
+    {
+        App.Leave();
+    }
+});
 ```
 
 ## A game from another console
@@ -299,34 +421,38 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 
 | Class | `Uses interface` | What it gives |
 |---|---|---|
-| `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)` |
+| `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)`, `Leave()` |
 | `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
 | `Phone` | `system` | `Uptime`, milliseconds since the phone started, and what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel` |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
-| `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path)`, `CreateFolder(path)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
+| `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path, order, first, count)`, `CreateFolder(path)`, `Rename(path, name)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
 
 `Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger. About, in `apps/About/`, reads all of them.
 
-`Storage` is the phone's volume. A path names a place of it from its root, `/`, with one `/` before each name: `/Documents/Notes`. This writes what a folder holds in the log:
+`Storage` is the phone's volume. A path names a place of it from its root, `/`, with one `/` before each name: `/Documents/Notes`. This writes the first hundred entries of a folder in the log, then how many of them there are:
 
 ```csharp
-FolderListing listing = Storage.ReadFolder("/Documents");
+FolderListing listing = Storage.ReadFolder("/Documents", FolderOrder.Name, 0, 100);
 if (listing.Result == FileResult.Done)
 {
     foreach (FolderEntry entry in listing.Entries)
     {
         App.Log(entry.Folder ? $"{entry.Name}/" : $"{entry.Name}, {entry.Size} bytes");
     }
+
+    App.Log($"{listing.Entries.Length} of {listing.Total}");
 }
 ```
 
-- Nothing of `Storage` throws. What goes wrong on a volume is an answer, which the code reads: a `FileResult` is `Done`, `NotFound`, `AlreadyExists`, `NotEmpty`, `BadPath`, `NotReady` or `Failed`.
-- A listing has the folder's entries in the order the volume keeps them, 1024 at most: `Truncated` says that the folder holds more. A `FolderEntry` has a `Name`, `Folder`, which is false for a file, and a file's `Size` in bytes.
-- `Delete` removes a file, or a folder that holds nothing: a folder that holds something answers `NotEmpty`.
-- A name has 255 characters at most. The volume is FAT, which finds a name whatever its case (`/documents` is `/Documents`) and keeps none with one of `" * : < > ? |` in it, with a space at either end or with a dot at the end: `CreateFolder` answers `BadPath` for those.
+- Nothing of `Storage` throws. What goes wrong on a volume is an answer, which the code reads: a `FileResult` is `Done`, `NotFound`, `AlreadyExists`, `BadPath`, `NotReady` or `Failed`.
+- `ReadFolder` gives a part of a folder. The system lists the folder by name (`FolderOrder.Name`) or with its largest files first (`FolderOrder.Size`), the folders before the files in both, and gives the entries from the place `first`, from 0, `count` of them at most. `Total` is how many the folder holds in all. A `FolderEntry` has a `Name`, `Folder`, which is false for a file, and a file's `Size` in bytes.
+- The system gives 1024 entries at most in one answer, and an app does well to ask for far fewer: an entry costs its code time. Files reads 48, then the 48 that follow when its list raises `onEnd`.
+- `Rename(path, name)` gives a file or a folder another name in the folder it is in: `name` is one name, with no `/` in it. It answers `AlreadyExists` when something else in the folder has that name.
+- `Delete` removes a file, or a folder with all it holds. Ask before calling it: Files says what will be deleted in a dialog.
+- A name has 255 characters at most. The volume is FAT, which finds a name whatever its case (`/documents` is `/Documents`) and keeps none with one of `" * : < > ? |` in it, with a space at either end or with a dot at the end: `CreateFolder` and `Rename` answer `BadPath` for those.
 - `Storage.State` says what there is to work with: `Ready`, `NoDisk`, `Blank` for a disk that holds nothing, or `Unreadable` for one that holds something the phone does not read. The other members answer `NotReady` until the state is `Ready`. `SetUp()` is the one that wants a blank disk: it makes the phone's volume on it, and touches no other disk.
 
 Files, in `apps/Files/`, uses all of it. The interface has no function yet for what a file holds: see [Not there yet](#not-there-yet).
@@ -358,8 +484,8 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
-| Files | 90 KB |
 | an app with one LINQ query over an array | 90 KB |
+| Files | 112 KB |
 | an app with one call to `Regex.IsMatch` | 376 KB |
 
 Part of .NET is not there, because a module has nothing under it but the system's interfaces:
@@ -406,14 +532,14 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Events an app answers | 64 |
 | Timers | 8 |
 | A text given to the system | 4096 bytes |
-| The rows of a list | 1024 |
+| The rows a list takes in one call | 1024 |
 | Frames of a cartridge in one call | 6 |
 
 ## Not there yet
 
-- A list that scrolls, and a keyboard on the screen: a `TextBox` takes the keys of a keyboard on the dock.
+- The keyboard on the screen anywhere but in a dialog's field: a `TextBox` takes the keys of a keyboard on the dock.
 - The date and the time of day: an app has the up time only.
-- What a file holds: `Storage` lists a folder, makes one and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
+- What a file holds: `Storage` lists a folder, makes one, renames and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
 - The network: the system has no interface for it.
 - Work while another screen is shown: an app that is not on the screen waits.
 - Packages installed while the phone runs: an app is a part of the kernel's image.
@@ -426,7 +552,12 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Set a text | `element.SetText(text)` |
 | Read a text, as what was typed in a text box | `element.GetText()` |
 | Fill a list | `element.SetItems(rows)` |
+| Fill a list with pictures and notes, and add the rows that follow | `element.SetRows(rows)`, `element.AddRows(rows)` |
 | Read or set the selected row | `element.SelectedIndex` |
+| Mark rows of a list, and read the ones marked | `element.Marking`, `element.SetMark(row, marked)`, `element.GetMarks()` |
+| Show or hide a bar of commands, open or close a dialog | `element.Show()`, `element.Hide()` |
+| Dim a command | `element.Enabled = false` |
+| Leave the app's screen | `App.Leave()` |
 | Read or set a switch | `element.Checked` |
 | Read or move a slider's knob | `element.Value` |
 | Answer an event of the layout | `App.On("name", action)` |
@@ -440,6 +571,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | List what the phone runs | `Processes.All()` |
 | End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |
 | Read what the storage is ready for | `Storage.State` |
-| List a folder of the storage | `Storage.ReadFolder(path)` |
+| List a part of a folder of the storage | `Storage.ReadFolder(path, order, first, count)` |
 | Make a folder | `Storage.CreateFolder(path)` |
-| Delete a file or an empty folder | `Storage.Delete(path)` |
+| Rename a file or a folder | `Storage.Rename(path, name)` |
+| Delete a file, or a folder with all it holds | `Storage.Delete(path)` |

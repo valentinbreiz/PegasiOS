@@ -16,9 +16,6 @@ internal enum FileResult
     /// <summary>Something has that path already.</summary>
     AlreadyExists,
 
-    /// <summary>The folder still holds something.</summary>
-    NotEmpty,
-
     /// <summary>
     /// The text is not a path of the volume (see <see cref="FilePath"/>), names its root where
     /// a root cannot be, or ends with a name the volume does not keep as it is written.

@@ -55,9 +55,21 @@ internal abstract class Screen : Container
     {
     }
 
-    /// <summary>Called when the screen becomes the one shown, before its first pass.</summary>
+    /// <summary>
+    /// Called when the screen becomes the one shown, before its first pass. The shell has
+    /// shown it by then, and every control it holds with it.
+    /// </summary>
     public virtual void Shown()
     {
+    }
+
+    /// <summary>
+    /// Called when Back is pressed while the screen is the one shown.
+    /// </summary>
+    /// <returns>True when the screen did something of it: the shell then stays on the screen.</returns>
+    public virtual bool TakesBack()
+    {
+        return false;
     }
 
     /// <summary>Adds the screen's title, in large letters, at the top.</summary>

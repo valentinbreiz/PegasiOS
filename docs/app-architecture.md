@@ -91,7 +91,7 @@ When the phone starts, the shell reads the manifest of each package it is told o
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
-1. It builds the layout: the controls, and an element for each `id`. A control is the shell's own (a button, a row, a switch, a slider) or one of the UI kit's as Aura draws it (an `AuraButton`, a `TextBox`). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
+1. It builds the layout: the controls, and an element for each `id`. A control is the shell's own (a button, a row, a switch, a slider, a list, a bar of commands, a dialog) or one of the UI kit's as Aura draws it (an `AuraButton`, a `TextBox`). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
 2. It reads the module from the image.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
@@ -143,7 +143,7 @@ A module knows numbers only. The other values cross the border laid out as the c
 | a set of flags, as the buttons held on a gamepad | one 32-bit integer, a bit for each flag |
 | a text | an address in the module's memory and a length in bytes, in UTF-8 |
 | a list | an address and a count |
-| a record | its fields one after the other, each at a multiple of its own size. A process is 20 bytes: its id, the address and the length of its name, two bytes for `app` and `running`, its CPU time. An entry of a folder is 24: the address and the length of its name, a byte for `folder`, then its size, 64 bits, from the sixteenth byte |
+| a record | its fields one after the other, each at a multiple of its own size. A process is 20 bytes: its id, the address and the length of its name, two bytes for `app` and `running`, its CPU time. An entry of a folder is 24: the address and the length of its name, a byte for `folder`, then its size, 64 bits, from the sixteenth byte. A row of a list is 28: a byte for its picture, then the address and the length of its title, of its note and of its detail |
 | a text, a list or a record a function returns | the function takes one more argument, the address where the kernel writes it: a text's address and its length, a list's address and its count, a record's fields |
 
 Two things cross as numbers that mean nothing outside the app:
@@ -156,7 +156,7 @@ Two things cross as numbers that mean nothing outside the app:
 The kernel trusts nothing a module hands it:
 
 - Every address and length is checked against the module's memory before a byte is read.
-- A text of more than 4096 bytes and a list of more than 1024 rows are refused, which stops the app. What is read is copied into the kernel's own memory.
+- A text of more than 4096 bytes and a list of more than 1024 rows in one call are refused, which stops the app. What is read is copied into the kernel's own memory.
 - To return a text or a list, the kernel needs room in the module's memory, and it hands back a text of any length: what was typed in a text box, the name of a process. It calls the module's allocator, from inside the function the module called, and checks the address it answers before writing there. The allocator is the app's code, so it is believed no more than the rest.
 - The memory is asked for again after each call into the module, which may have grown it.
 
@@ -178,11 +178,11 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 
 | Interface | What it gives | Who has it |
 |---|---|---|
-| `app` | the elements of the app's own layout, its events, its timers, a line in the log | every app |
+| `app` | the elements of the app's own layout, its events, its timers, a line in the log, leaving its own screen | every app |
 | `system` | the phone's up time, and what the kernel found of the machine when it started: the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
-| `storage` | the folders and the files of the phone's volume: what a folder holds, making one, deleting a file or an empty folder; setting up a blank disk | an app whose manifest names it |
+| `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
 
 ## Calling the code
@@ -208,12 +208,20 @@ sequenceDiagram
 
 1. The button calls the handler the layout gave it for `onClick="lap"`.
 2. `WasmApp.Raise` looks up the action the app gave for `lap` and calls `run` with it. An event the app gave no action for is a line in the log.
-3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: for a switch that was turned or a slider that was moved, the code asks the control (`app.checked`, `app.value`).
-4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, or a control wants another size and the others have to move.
+3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: for a switch that was turned or a slider that was moved, the code asks the control (`app.checked`, `app.value`), and for a list, which row was tapped and which are marked (`app.selected-index`, `app.marks`).
+4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a control wants another size and the others have to move, a dialog was opened or closed, or the app asked to leave its screen.
 
 A timer goes the same way from step 2. The screen shown ticks its app on each pass, and a timer that is due calls `run` with its action.
 
 Only the app on the screen is called. An app that waits gets no event and no tick, and a timer that came due several times while it waited runs once when it is shown again.
+
+### Dialogs, the keyboard and Back
+
+A `Dialog` of a layout has no place among the screen's elements. The app's code opens it (`app.show`), and the screen then puts a layer over all it shows: the screen as it was, dimmed, the dialog in the middle, and the keyboard under it when the dialog has a `TextField`. While the layer is there, nothing under it takes the finger. The dialog's first button closes it and raises nothing. Its second button, or Enter in its field, closes it and raises its `onAccept`: the code then reads what was typed (`app.text`).
+
+The keyboard on the screen types as a keyboard on the dock does. A tap on a key queues a key where the UI kit keeps the keys of the kernel's keyboards, and the field reads it there, so a field does not know which keyboard typed.
+
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it. An app whose code stopped takes it no more: Back leaves its screen.
 
 ## Within bounds
 
@@ -266,24 +274,23 @@ The kernel never writes to a disk on its own. It looks at the disk once, when it
 
 The zeros are what tells a blank disk from one that was laid out with no partition table. A file system or an encrypted container keeps what names it within the first mebibyte, and so does a partition table.
 
-`set-up` is the one function that writes where no volume is, and it answers `not-ready` unless the state is `blank`. It makes a partition table with one partition, from the first mebibyte to the end of the disk, formats it in FAT32, mounts it and makes five folders: Documents, Downloads, Music, Pictures and Videos. Files asks for a second tap before it calls it. That care is Files' own, and any app with the interface can call the function: what the kernel holds to is that nothing but a blank disk is ever set up.
+`set-up` is the one function that writes where no volume is, and it answers `not-ready` unless the state is `blank`. It makes a partition table with one partition, from the first mebibyte to the end of the disk, formats it in FAT32, mounts it and makes five folders: Documents, Downloads, Music, Pictures and Videos. Files asks in a dialog before it calls it. That care is Files' own, and any app with the interface can call the function: what the kernel holds to is that nothing but a blank disk is ever set up.
 
 ### Paths
 
 An app names a place by a path from the volume's root: `/`, or names with one `/` before each, as `/Documents/Notes`. `FilePath.IsValid` checks every path before the store sees it. A name is not empty, is not made of dots alone, has 255 characters at most, and holds no `\` and no control character. So no path names the folder above the root, the kernel's own tree or another volume. A text that tries is no path, and is answered `bad-path` without the volume being asked.
 
-FAT has rules of its own, which the store applies, because Cosmos's driver writes any name it is given. FAT does not keep a name as it is written when it has one of `" * : < > ? |` in it, a space at either end or a dot at the end: `create-folder` answers `bad-path` for such a name. A name is found whatever its case and listed in the case it was made with, so `/documents` is `/Documents`.
+FAT has rules of its own, which the store applies, because Cosmos's driver writes any name it is given. FAT does not keep a name as it is written when it has one of `" * : < > ? |` in it, a space at either end or a dot at the end: `create-folder` and `rename` answer `bad-path` for such a name. A name is found whatever its case and listed in the case it was made with, so `/documents` is `/Documents`.
 
 ### Answers, not faults
 
-A folder that is gone, a name that is taken, a folder that still holds something: on a volume these happen to an app that made no mistake. So they are answers. Every function but `state` gives a `file-result`, and the app goes on:
+A folder that is gone, a name that is taken, a name the volume does not keep: on a volume these happen to an app that made no mistake. So they are answers. Every function but `state` gives a `file-result`, and the app goes on:
 
 | `file-result` | When |
 |---|---|
 | `done` | |
 | `not-found` | nothing has that path, or the folder it would be in is not there |
-| `already-exists` | something has the path a folder was to be made at |
-| `not-empty` | the folder to delete holds something |
+| `already-exists` | something has the path a folder was to be made at, or the name an entry was to take |
 | `bad-path` | the text is no path, names the root where a root cannot be, or ends with a name the volume does not keep |
 | `not-ready` | the storage is not in the state the function needs |
 | `failed` | the volume or the disk refused. The log says why when the kernel knows |
@@ -292,11 +299,21 @@ What stops an app here is what stops it with any interface: a text outside its m
 
 ### A folder's listing
 
-`read-folder` answers a record: the result, the entries, and whether the listing was cut short. An entry is a name, whether it is a folder, and a file's size in bytes. A listing has 1024 entries at most, in the order the volume keeps them: sorting them is the app's work. The kernel reads the folder whole before it writes a byte in the app's memory, because the app's allocator runs between two entries, and it is the app's code.
+`read-folder` answers a part of a folder. The app gives an order, by name or by size, the folders first in both, then a place in the folder listed that way and a count. The answer is a record: the result, the entries from that place, 1024 at most, and how many the folder holds in all. An entry is a name, whether it is a folder, and a file's size in bytes.
+
+The kernel sorts and the app takes a part at a time, because the two do not pay the same price. Sorting a thousand names costs the kernel little: a part of a folder of 1100 files takes some 10 ms more to read than a part of a folder of 42. To an app's code, an entry read, sorted and given a row with a picture and a note is some twenty thousand instructions, and a call may run 20 million: a folder of 1024 entries taken whole stopped the app. So Files reads 48 entries, then the 48 that follow each time its list nears its last row, which the list's `onEnd` tells it.
+
+The kernel reads the folder whole and sorts it before it writes a byte in the app's memory, because the app's allocator runs between two entries, and it is the app's code. It does so for each part and keeps nothing between two calls: a folder that changed between two parts is listed as it is at each.
+
+### Renaming and deleting
+
+`rename` gives an entry another name in the folder it is in. The new name is one name, checked as the names of a path are, and never a path: it moves nothing. A name that differs from the old one by its capitals alone is the same name to the volume, which finds the entry itself in the way, so the store gives the entry a name aside first and then the one asked for.
+
+`delete` removes a file, or a folder with all it holds, the deepest first. When it answers `failed` for a folder, a part of what the folder held may be gone. Files says what will be deleted in a dialog and waits for its answer: as for `set-up`, that care is the app's.
 
 ### What it leaves out
 
-- What a file holds. No function reads or writes one, renames an entry or moves it.
+- What a file holds. No function reads or writes one, copies it or moves it to another folder.
 - Dates. Cosmos's driver stamps none on what it makes, and the interface gives none.
 - The room left on the volume. The driver counts the free clusters each time it is asked, which takes 1.3 to 2.1 s on the 32 GB volume.
 - The case of some names. A name another system wrote in lower case in a short entry, as `note.txt`, is listed in capitals: the driver does not read the two bits that say so. A longer name, or one in mixed case, is listed as it was written.
@@ -388,10 +405,12 @@ On Files, the largest, on Cosmos 3.0.97:
 
 | | |
 |---|---|
-| The module | 90 KB, from 734 lines of C# |
-| Loading it, as the first module after a boot | 202 to 236 ms |
-| Its `start`, which reads the top folder | 41 to 67 ms |
-| Listing a folder of 1024 entries, the most a listing has | between 2.5 and 5 million instructions of the 20 million a call may run, counted on Linux with the kernel's own files |
+| The module | 112 KB, from 904 lines of C# |
+| Loading it, as the first module after a boot | 220 to 245 ms |
+| Its `start`, which reads the top folder | 64 to 73 ms |
+| Opening a folder, or reading the 48 entries that follow | 85 to 95 ms in a folder of 42 entries, 97 to 103 ms in one of 1100 |
+| All in a folder of 1100, which reads 432 entries more and marks 480 | 0.9 s |
+| Its longest calls, counted on Linux with the kernel's own files: 288 entries read at once, and 480 files deleted at once with 192 entries read again | between 1.5 and 2.5 million instructions, and between 3.5 and 5 million, of the 20 million a call may run |
 | Looking at the disk when the phone starts | nothing that shows: 7.2 to 7.9 s to the home screen with a volume to mount or a blank disk, 7.4 to 7.7 s for the kernel before it, three boots each |
 
 About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
@@ -416,8 +435,8 @@ The release `global.json` pins has a defect in its collector: it does not see an
 
 - A cartridge halts the kernel at the first collection after it is loaded: opening the game does, each time.
 - About and the Task Manager ran in each of three boots that opened both, switched to About from the Task Manager, ended it and opened it again, through 23 collections each.
-- Files ran in each of four boots: one that set a blank disk up, made folders, deleted one and opened the Task Manager, through 27 collections, one on the volume it left, and two on disks it could do nothing with.
-- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 30 collections each. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
+- Files ran in each of fourteen boots, its scenario played twice: a blank disk set up and a folder made under a name typed on the screen, Files left for the Task Manager and opened again, folders of 42 and of 1100 files scrolled and sorted, entries renamed and deleted, and two disks it could do nothing with, through 5 to 33 collections a boot.
+- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 31 collections each. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
 
 So on the pinned release a halt can come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next. Every tile of the phone opens an app, so nothing but Home is out of its reach until the pin moves.
 
@@ -429,5 +448,6 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - An app that is not on the screen does no work.
 - The system has no interface for the date or for the network, and `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
-- A list does not scroll, and the phone has no keyboard on its screen: a `TextBox` takes the keys of a keyboard on the dock.
+- The keyboard on the screen types in a dialog's field only: a `TextBox` takes the keys of a keyboard on the dock.
+- A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.
 - Only the module's own memory is limited. What the kernel holds for an app (its controls, its module once decoded) is not counted.

@@ -24,16 +24,14 @@ internal interface IFileStore
     /// </returns>
     FileResult SetUp();
 
-    /// <summary>Reads what a folder holds, in the order the volume keeps it.</summary>
+    /// <summary>Reads all a folder holds, in the order the volume keeps it.</summary>
     /// <param name="path">The folder's path.</param>
-    /// <param name="limit">The most entries to read.</param>
     /// <param name="entries">Takes the entries.</param>
-    /// <param name="truncated">True when the folder holds more than <paramref name="limit"/> entries.</param>
     /// <returns>
     /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/> when no folder has that
     /// path, <see cref="FileResult.NotReady"/> or <see cref="FileResult.Failed"/>.
     /// </returns>
-    FileResult ReadFolder(string path, int limit, List<FileEntry> entries, out bool truncated);
+    FileResult ReadFolder(string path, List<FileEntry> entries);
 
     /// <summary>Makes an empty folder. The folder it goes in must be there.</summary>
     /// <returns>
@@ -44,12 +42,23 @@ internal interface IFileStore
     /// </returns>
     FileResult CreateFolder(string path);
 
-    /// <summary>Deletes a file, or a folder that holds nothing.</summary>
+    /// <summary>Deletes a file, or a folder with all it holds.</summary>
     /// <param name="path">The entry's path. The interface answers for the root itself: a store is not asked.</param>
     /// <returns>
     /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/>,
-    /// <see cref="FileResult.NotEmpty"/> for a folder that holds something,
-    /// <see cref="FileResult.NotReady"/> or <see cref="FileResult.Failed"/>.
+    /// <see cref="FileResult.NotReady"/>, or <see cref="FileResult.Failed"/>, which may leave
+    /// a part of what the folder held.
     /// </returns>
     FileResult Delete(string path);
+
+    /// <summary>Gives a file or a folder another name, in the folder it is in.</summary>
+    /// <param name="path">The entry's path. The interface answers for the root itself: a store is not asked.</param>
+    /// <param name="name">The new name, which <see cref="FilePath.IsName"/> accepted.</param>
+    /// <returns>
+    /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/>,
+    /// <see cref="FileResult.AlreadyExists"/> when something else in the folder has that name,
+    /// <see cref="FileResult.BadPath"/> for a name the volume does not keep as it is written,
+    /// <see cref="FileResult.NotReady"/> or <see cref="FileResult.Failed"/>.
+    /// </returns>
+    FileResult Rename(string path, string name);
 }

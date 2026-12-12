@@ -134,6 +134,12 @@ internal sealed class WasmApp
         Call(AppAbi.Run, action);
     }
 
+    /// <summary>Whether the app asked for an action when the layout raises that event.</summary>
+    public bool HasAction(string name)
+    {
+        return Fault is null && _actions.ContainsKey(name);
+    }
+
     /// <summary>
     /// Runs the timers that are due. The kernel calls it on each pass while the app is on the
     /// screen: a timer that came due several times while the app waited runs once.
@@ -205,6 +211,16 @@ internal sealed class WasmApp
         imports.AddAction("set-text", 3, SetText);
         imports.AddAction("text", 2, GetText);
         imports.AddAction("set-items", 3, SetItems);
+        imports.AddAction("set-rows", 3, SetRows);
+        imports.AddAction("add-rows", 3, AddRows);
+        imports.AddAction("show-row", 2, ShowRow);
+        imports.AddAction("set-marking", 2, SetMarking);
+        imports.AddAction("set-mark", 3, SetMark);
+        imports.AddAction("marks", 2, GetMarks);
+        imports.AddAction("show", 1, Show);
+        imports.AddAction("hide", 1, Hide);
+        imports.AddAction("set-enabled", 2, SetEnabled);
+        imports.AddAction("leave", 0, Leave);
         imports.AddFunction("selected-index", 1, GetSelectedIndex);
         imports.AddAction("select", 2, Select);
         imports.AddFunction("checked", 1, GetChecked);
@@ -291,6 +307,194 @@ internal sealed class WasmApp
             throw new WasmException($"app.set-items: {ex.Message}");
         }
 
+        return 0;
+    }
+
+    /// <summary>set-rows(element, rows, count): the rows of a list, each a picture and three texts: its title, its note, its detail.</summary>
+    private int SetRows(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-rows");
+        ListItem[] rows = ReadRows(memory, arguments[1], arguments[2], "app.set-rows");
+        try
+        {
+            element.SetRows(rows);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-rows: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>add-rows(element, rows, count): rows after the ones a list has.</summary>
+    private int AddRows(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.add-rows");
+        ListItem[] rows = ReadRows(memory, arguments[1], arguments[2], "app.add-rows");
+        try
+        {
+            element.AddRows(rows);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.add-rows: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>Reads a list of rows the app passes.</summary>
+    /// <exception cref="WasmException">The list or one of its texts is not inside the app's memory, is too long, or a row has a picture the system does not have.</exception>
+    private static ListItem[] ReadRows(ReadOnlySpan<byte> memory, int address, int count, string function)
+    {
+        if (count < 0 || count > WasmText.MaxItems)
+        {
+            throw new WasmException($"{function}: a list of {count} rows, and the system reads {WasmText.MaxItems} at most.");
+        }
+
+        if (address < 0 || (long)address + ((long)count * AppAbi.ListRowSize) > memory.Length)
+        {
+            throw new WasmException($"{function}: a list of {count} rows at {address} is outside the app's memory.");
+        }
+
+        ListItem[] rows = new ListItem[count];
+        for (int i = 0; i < count; i++)
+        {
+            int row = address + (i * AppAbi.ListRowSize);
+            int icon = memory[row + AppAbi.ListRowIconOffset];
+            if (icon >= AppAbi.RowIcons)
+            {
+                throw new WasmException($"{function}: a row has the picture {icon}, and the system has {AppAbi.RowIcons}.");
+            }
+
+            string[] texts = WasmText.ReadList(memory, row + AppAbi.ListRowTextsOffset, AppAbi.ListRowTexts, function);
+            rows[i] = new ListItem((RowIcon)icon, texts[0], texts[1], texts[2]);
+        }
+
+        return rows;
+    }
+
+    /// <summary>show-row(element, index): scrolls a list no further than it takes to show a row whole.</summary>
+    private int ShowRow(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.show-row");
+        try
+        {
+            element.ShowRow(arguments[1]);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.show-row: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>set-marking(element, marking): starts the marking of a list, or stops it with 0.</summary>
+    private int SetMarking(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-marking");
+        try
+        {
+            element.SetMarking(arguments[1] != 0);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-marking: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>set-mark(element, index, marked): marks a row of a list, or clears its mark with 0. An index of -1 is every row.</summary>
+    private int SetMark(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-mark");
+        try
+        {
+            element.SetMark(arguments[1], arguments[2] != 0);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-mark: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>marks(element, result): the rows of a list that are marked. The list's address and its count are written at "result".</summary>
+    private int GetMarks(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.marks");
+        IReadOnlyList<int> marks;
+        try
+        {
+            marks = element.GetMarks();
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.marks: {ex.Message}");
+        }
+
+        _writer.Require(arguments[1], 2 * sizeof(int), "app.marks");
+        int list = _writer.Allocate(sizeof(int), marks.Count * sizeof(int), "app.marks");
+        for (int i = 0; i < marks.Count; i++)
+        {
+            _writer.WriteInt32(list + (i * sizeof(int)), marks[i], "app.marks");
+        }
+
+        _writer.WriteList(arguments[1], list, marks.Count, "app.marks");
+        return 0;
+    }
+
+    /// <summary>show(element): shows a command bar, or opens a dialog.</summary>
+    private int Show(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        SetShown(arguments[0], true, "app.show");
+        return 0;
+    }
+
+    /// <summary>hide(element): hides a command bar, or closes a dialog.</summary>
+    private int Hide(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        SetShown(arguments[0], false, "app.hide");
+        return 0;
+    }
+
+    private void SetShown(int number, bool shown, string function)
+    {
+        AppElement element = Element(number, function);
+        try
+        {
+            element.SetShown(shown);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"{function}: {ex.Message}");
+        }
+    }
+
+    /// <summary>set-enabled(element, enabled): whether a command can be tapped.</summary>
+    private int SetEnabled(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-enabled");
+        try
+        {
+            element.SetEnabled(arguments[1] != 0);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-enabled: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>leave(): leaves the app's screen for the one it was opened from, once the app's code has returned.</summary>
+    private int Leave(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        _view.Leave();
         return 0;
     }
 

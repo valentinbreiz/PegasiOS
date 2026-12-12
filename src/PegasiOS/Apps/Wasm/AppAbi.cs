@@ -38,6 +38,17 @@ internal static class AppAbi
     /// </summary>
     public const string PostReturnSuffix = "_post";
 
+    // A row of a list as the world's "list-row" lays it in the app's memory: its picture, as
+    // the place of its case in "row-icon", then three texts (its title, its note, its detail),
+    // each an address and a length.
+    public const int ListRowIconOffset = 0;
+    public const int ListRowTextsOffset = 4;
+    public const int ListRowTexts = 3;
+    public const int ListRowSize = ListRowTextsOffset + (ListRowTexts * 2 * sizeof(int));
+
+    /// <summary>How many cases "row-icon" has.</summary>
+    public const int RowIcons = 8;
+
     /// <summary>The module name an app imports the functions of an interface of the world from.</summary>
     /// <param name="name">The interface's name, as the world and a manifest give it ("processes").</param>
     public static string Interface(string name)

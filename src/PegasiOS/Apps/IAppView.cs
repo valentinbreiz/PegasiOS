@@ -11,4 +11,10 @@ internal interface IAppView
 {
     /// <summary>The element with that id in the layout, null when there is none.</summary>
     AppElement? Find(string id);
+
+    /// <summary>
+    /// Leaves the app's screen for the one it was opened from, once the app's code has
+    /// returned. The app stays loaded.
+    /// </summary>
+    void Leave();
 }
