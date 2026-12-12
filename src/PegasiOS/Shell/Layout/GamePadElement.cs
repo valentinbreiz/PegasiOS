@@ -1,0 +1,19 @@
+// This code is licensed under the BSD 3-Clause license (see LICENSE for details)
+
+using PegasiOS.Apps;
+using PegasiOS.Shell.Controls;
+
+namespace PegasiOS.Shell.Layout;
+
+/// <summary>A GamePad of a layout: the buttons held on it.</summary>
+internal sealed class GamePadElement : AppElement
+{
+    private readonly GamePad _pad;
+
+    public override PadButtons HeldButtons => _pad.Held;
+
+    public GamePadElement(string id, GamePad pad) : base(id, "GamePad")
+    {
+        _pad = pad;
+    }
+}

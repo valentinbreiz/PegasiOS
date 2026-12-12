@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using System.Diagnostics;
 using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
@@ -77,6 +78,10 @@ public class Kernel : Sys.Kernel
         {
             while (!Stopped)
             {
+                // A pass is timed without the wait that may follow it: the shell tells the
+                // phone's processes where that time went.
+                long passStart = Stopwatch.GetTimestamp();
+
                 long now = Environment.TickCount64;
                 if (now - lastCollect >= CollectPeriodMs)
                 {
@@ -86,11 +91,13 @@ public class Kernel : Sys.Kernel
 
                 if (!shell.Update(DateTime.Now))
                 {
+                    shell.EndPass(Stopwatch.GetTimestamp() - passStart);
                     TimerManager.Wait(IdleWaitMs);
                     continue;
                 }
 
                 shell.Draw();
+                shell.EndPass(Stopwatch.GetTimestamp() - passStart);
 
                 if (!announced)
                 {

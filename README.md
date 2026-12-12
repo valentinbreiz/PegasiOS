@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose three apps are WebAssembly modules: a game, a task manager, and one that shows what the kernel found of the machine. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -16,9 +16,13 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 - The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
-- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and three screens. Home has the clock and a tile per screen over a wallpaper, About lists the hardware the kernel found, Controls has a switch, a slider and a button that work.
+- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game and Tasks a Task Manager.
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
+- Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the three apps of the phone are built as anyone's would be. See [Apps](#apps).
+- It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
+
+One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About and the Task Manager ran in every boot that opened and ended them, but a build with one more app halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
 
@@ -27,6 +31,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download).
 - The Cosmos tools (clang, lld, xorriso, QEMU with the ARM64 firmware): `dotnet tool install -g Cosmos.Tools`, then `cosmos install`.
 - The Aura.UI repository cloned next to this one, as `../Aura.UI`: the kernel builds the UI kit from that clone. A build without it stops with a message that says so.
+- To build the apps again (`make apps`), and only for that: the .NET SDK 10.0.303 or later. See [Writing an app](#writing-an-app).
 
 ## Build and run
 
@@ -35,19 +40,20 @@ make build    # output-arm64/PegasiOS.iso
 make run      # build, then boot it in a QEMU window
 make shot     # build, boot without a window, save the screen to out/home.png
 make skin     # draw the shell's skin again, after a change to scripts/make-skin.py
+make apps     # build the apps' packages again, after a change under apps/
 ```
 
 The first build installs the Cosmos IL patcher of the pinned version under `.tools/`, so the global tools of the machine are not touched.
 
 QEMU opens two windows: the tall one is the phone's panel, the other is the firmware's framebuffer, where the boot log is drawn. Click the panel to give it the mouse, and press Ctrl+Alt+G to take it back. The kernel log is on the terminal.
 
-`scripts/vm-drive.py` boots the kernel without a window and plays steps on it (move the finger, tap, type a key, take a screenshot). It is how a change to the shell is checked. The finger starts at the center of the panel and `move` is relative, so this opens the Controls tile and saves what it shows:
+`scripts/vm-drive.py` boots the kernel without a window and plays steps on it (move the finger, tap, type a key, take a screenshot). It is how a change to the shell is checked. The finger starts at the center of the panel and `move` is relative, so this opens the About tile and saves what it shows:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-272 sleep=0.4 tap sleep=0.8 shot=controls
+python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-272 sleep=0.4 tap sleep=0.8 shot=about
 ```
 
-The shell writes what it does on the serial line (`[PegasiOS] screen Controls`, `[PegasiOS] taps 2`), which lands in `out/uart.log`.
+The shell and the apps write what they do on the serial line (`[PegasiOS] screen About`, `[TaskManager] end About`), which lands in `out/uart.log`.
 
 ## The skin
 
@@ -60,19 +66,160 @@ The shell's controls (the buttons, the switch, the slider, the tiles, the cards 
 
 `scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a control looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
 
-The kit's own components (the Aura button and the text box of the Controls screen) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+The kit's own components (the `AuraButton` and the `TextBox` of a layout) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+
+## The game
+
+<p align="center">
+  <img src="docs/images/cosmic-inw4ders.png" alt="Cosmic Inw4ders running in PegasiOS" width="320"><br>
+  <sub>Cosmic Inw4ders, a WASM-4 game by Pierro, in the PinePhone virtual machine.</sub>
+</p>
+
+Apps on PegasiOS are WebAssembly modules: code the kernel can run without trusting it, because a module reaches nothing but the functions its host hands it. So a game written for another machine runs as its author built it. The Inw4ders tile opens [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for [WASM-4](https://wasm4.org), a small console whose games are WebAssembly modules that draw on a screen of 160 by 160 pixels in four colors.
+
+The game is not ported: its cartridge is the file wasm4.org plays. It comes in an app like any other (see [Apps](#apps)), whose own code, in C#, is the console around it: the gamepad, and what has the cartridge run. Three pieces make it:
+
+| Path | What it holds |
+|---|---|
+| `src/PegasiOS/Wasm/` | the engine: what loads a module, hands it its imports and calls its exports. The rest of the kernel names two interfaces only (`IWasmEngine`, `IWasmInstance`); behind them is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C# |
+| `src/PegasiOS/Wasm4/` | the console: its memory, its drawing functions and its font, over any engine |
+| `apps/CosmicInw4ders/` | the app: the cartridge, a layout with the console's screen (a `Wasm4` element) and a gamepad under it (a `GamePad`), and `Program.cs`, which reads the gamepad and has the console run a frame sixty times a second |
+
+Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space bar, Z or C. Back leaves the game, which waits where it was.
+
+The app's code is about 170 lines of C#, which make a module of 37 KB beside a cartridge of 33 KB. The console has no sound yet, and what a cartridge saves is lost when its app ends. Another cartridge is another app of the same shape: a folder under `apps/` with the `.wasm` file in it, and that folder in `s_packages`, in `Shell/PhoneShell.cs`.
+
+## Apps
+
+<p align="center">
+  <img src="docs/images/task-manager.png" alt="The Task Manager running in PegasiOS" width="320"><br>
+  <sub>The Task Manager, an app in WebAssembly, in the PinePhone virtual machine. The game waits while another app is shown.</sub>
+</p>
+
+[How an app runs](docs/app-architecture.md) follows a package from its sources to a tap on one of its buttons: the build, the loading, the contract, the limits and what they cost. This section is the short of it.
+
+An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file. The game's has a fourth, its cartridge.
+
+| File | What it holds |
+|---|---|
+| `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, switches, sliders |
+| `main.wasm` | the app's code |
+| a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
+
+The system draws, the app reacts. The kernel builds the layout with the shell's own controls and draws it: an app's code never draws, and runs only to answer an event or a timer. The kernel calls two functions the module exports: `start` once, then `run` for each event of the layout the app asked for (`onClick="endTask"` raises `endTask`) and for each of its timers. Each call changes what the elements of the layout show, and returns.
+
+The module reaches nothing but the functions it imports, and it can import only from the interfaces its manifest names. That list is everything the app can do outside its own screen:
+
+| Interface | What it gives | Which apps |
+|---|---|---|
+| `app` | the elements of the app's own layout, its events, its timers and a line in the log | all |
+| `system` | the phone's up time, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
+| `memory` | the page allocator and the collector, in figures | those whose manifest names it |
+| `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
+| `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | those whose manifest names it |
+
+The interfaces are written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), in `apps/sdk/wit/pegasi.wit`: that file is the contract between an app and the system. A text, a list and a record cross the border laid out as the component model's [canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md) says.
+
+A module that imports from an interface its manifest does not name is not loaded. A call the system cannot make sense of (an address outside the app's memory, an element the app never found) stops the app, with the reason on its screen and in the log, and the shell goes on. So does an exception the app's code does not catch. Opening the app again starts it again.
+
+An app has a memory of its own, which the kernel holds to 4 MiB: past it, the app gets an `OutOfMemoryException`. The phone waits while a call into an app runs, so a call may run 20 million instructions and no more: one that goes past stops the app. In the virtual machine that is a little over two seconds, and the longest call of the Task Manager takes a tenth of it. A cartridge is held the same way: its memory is the console's 64 KiB, and a frame of it may run 3.3 million instructions.
+
+A module is validated before any of its code runs: the check that its code stays on its own stack and within the functions and the memory the module declares, which the rest stands on. It is also most of the time a module takes to load, so it is done once, where the kernel is built. The build validates every `.wasm` file it embeds, with the kernel's own engine (`src/PegasiOS.WasmValidator`), and stops on one that is not valid. The kernel loads those files without validating them again. A module that did not come through the build is validated when it is loaded, and the imports of every module are matched each time it is loaded.
+
+Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge runs inside its app, and its time is the app's.
+
+The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
+
+About is an app of the same kind, and the shortest to read: `apps/About/`, 38 lines of C# that make a module of 35 KB. It shows what the kernel found of the machine, which it asks the `system` interface for, and who the wallpaper is credited to.
+
+### Writing an app
+
+[Writing an app in C#](docs/writing-an-app.md) writes one from an empty folder, builds it and opens it in the virtual machine, then goes through what the code has to work with. This section is the short of it.
+
+`apps/<Name>/` holds an app's sources: its `package.xml`, its layout and its code in C#. The code has .NET's own types: `string`, `List<T>`, `Dictionary<TKey, TValue>`, exceptions, lambdas, a garbage collector. [NetWasm](https://github.com/zion-sati/netwasm) compiles it ahead of time into one module, which carries what the app uses of a core library, a runtime and a collector. A module starts at about 19 KB.
+
+The project is three lines, which import `apps/sdk/App.props`, and the app starts in the `Start` method of its `Program` class:
+
+```csharp
+using System.Collections.Generic;
+using PegasiOS.Sdk;
+
+namespace Hello;
+
+internal static class Program
+{
+    private static readonly List<uint> s_taps = [];
+
+    public static void Start()
+    {
+        Element status = App.Find("status");
+        status.SetText("Tap the button.");
+        App.On("tapped", () =>
+        {
+            s_taps.Add(Phone.Uptime);
+            status.SetText($"{s_taps.Count} taps, the first after {s_taps[0] / 1000} s");
+        });
+        App.Every(60000, () => App.Log($"{s_taps.Count} taps so far"));
+    }
+}
+```
+
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list, whether a switch is on, where a slider's knob is. NetWasm writes the code under them from `pegasi.wit`.
+
+What it means for the code:
+
+- The app runs when the system calls it: `Start` once, then what it gave `App.On` for an event of its layout and `App.Every` for a timer. Each should return soon, since the phone waits for it.
+- An app's project compiles with unsafe code off.
+- NetWasm is not at its version 1.0 and has part of .NET's library: no threads, little reflection. A call to a member it lacks is a build error.
+- An app answers 64 events and has 8 timers at most. A text it gives the system has 4096 bytes at most, and a list 1024 rows.
+
+`make apps` compiles each app, validates its module and its cartridges, and writes its package under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds. It writes `NOTICES.txt` beside the packages: the notices of what the modules carry. A new app also needs its folder named in `s_packages`, in `src/PegasiOS/Shell/PhoneShell.cs`.
+
+`make apps` needs the .NET SDK 10.0.303 or later, which NetWasm asks for, and fetches NetWasm from nuget.org the first time: 1.2 GB of packages. The kernel's own build compiles no app and needs neither: the built packages are in the repository, so commit them with the change that built them.
+
+NetWasm's compiler is not open source. It is under the NetWasm Community License, which makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement: read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before building an app with it. What the compiler puts in a module is under the MIT and Apache-2.0 licenses.
+
+A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and the phone's controls:
+
+| Element | Attributes | Events |
+|---|---|---|
+| `Screen`, the root | `title` | |
+| `Label` | `id`, `text`, `color` (`text` or `dim`) | |
+| `Button` | `id`, `text` | `onClick` |
+| `Card`, of `Row` elements | | |
+| `Row` | `id`, `label` (on the left), `text` (the value, on the right), or a `Switch` in it in place of the text | |
+| `Switch`, in a `Row` | `id`, `checked` (`true` or `false`) | `onChange` |
+| `Slider`, from 0 to 100 | `id`, `value` (where its knob starts) | `onChange` |
+| `ListBox` | `id`, `rows` (how many it shows) | `onChange` |
+| `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | |
+| `AuraButton`, a button as Aura's kit draws it | `id`, `text` | `onClick` |
+| `TextBox`, the kit's, which a keyboard types in | `id`, `text` (what it holds at first) | `onEnter` |
+| `Wasm4`, the screen of a WASM-4 console | `id`, `cartridge` (a `.wasm` file of the package), `scale` | |
+| `GamePad`, four directions and two action buttons | `id`, `a` and `b` (what the two action buttons say) | |
+
+An element or an attribute the loader does not know is an error that names it.
+
+Not there yet: a list that scrolls, a keyboard on the screen (a `TextBox` takes the keys of a keyboard on the dock), and packages installed while the phone runs.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, the wallpaper and the shell's skin under `Resources/` |
-| `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin |
+| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the wallpaper, the shell's skin and the built packages under `Resources/` |
+| `apps/` | the sources of the apps that come as packages, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
+| `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |
-| `global.json` | the Cosmos version everything builds against |
+| `docs/app-architecture.md` | how an app runs, from its sources to a tap |
+| `docs/writing-an-app.md` | writing an app in C#, with one built from an empty folder |
+| `global.json` | the Cosmos version everything builds against, and the NetWasm version the apps are compiled with |
 
 ## License
 
 BSD 3-Clause, see [LICENSE](LICENSE).
 
-The banner and the home screen's wallpaper (`src/PegasiOS/Resources/51-pegasi.png`) are crops of an [ESO image](https://www.eso.org/public/images/eso1517c/), credit ESO/Digitized Sky Survey 2, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The About screen shows the credit.
+The banner and the home screen's wallpaper (`src/PegasiOS/Resources/51-pegasi.png`) are crops of an [ESO image](https://www.eso.org/public/images/eso1517c/), credit ESO/Digitized Sky Survey 2, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The About app shows the credit.
+
+The console's drawing code and its font are ported from [WASM-4](https://github.com/aduros/wasm4), which is under the ISC license: [src/PegasiOS/Wasm4/LICENSE.md](src/PegasiOS/Wasm4/LICENSE.md) has the notice. The cartridge comes from the same repository: [apps/CosmicInw4ders/LICENSE.md](apps/CosmicInw4ders/LICENSE.md) has the notice and where the file is from. The kernel links [WACS](https://github.com/kelnishi/WACS), under the Apache-2.0 license, from nuget.org.
+
+An app's module carries parts of [NetWasm](https://github.com/zion-sati/netwasm)'s runtime, under the MIT license, of its collector, under the Apache-2.0 license, and of the libraries that runtime is built on (musl, LLVM's compiler-rt, Emscripten): [src/PegasiOS/Resources/Apps/NOTICES.txt](src/PegasiOS/Resources/Apps/NOTICES.txt) has their notices. NetWasm's compiler is not in this repository: `make apps` fetches it, and it has a license of its own, which [Writing an app](#writing-an-app) tells of.

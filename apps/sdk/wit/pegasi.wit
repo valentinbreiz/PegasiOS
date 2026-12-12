@@ -1,0 +1,195 @@
+// What PegasiOS gives an app, and what it calls in one. This file is the contract between the
+// two: NetWasm writes an app's side of it in C# (apps/sdk/App.props), and the kernel's side is
+// src/PegasiOS/Apps/Wasm. An interface is a permission: an app gets "app", and each of the
+// others its package.xml asks for with <Uses interface="..." />.
+package pegasi:os@0.1.0;
+
+/// The app itself: the elements of its layout, its events, its timers and the log.
+interface app {
+  /// The number of the element with that id in the app's layout. An id the layout does not
+  /// have stops the app.
+  find: func(id: string) -> u32;
+
+  /// What a Label, a Button or an AuraButton says, the value on the right of a Row, or the
+  /// text a TextBox holds.
+  set-text: func(element: u32, text: string);
+
+  /// What set-text sets, as it is now: in a TextBox, what was typed.
+  text: func(element: u32) -> string;
+
+  /// The rows of a ListBox. In a row, a tab separates the title, on the left, from the
+  /// detail, on the right. It clears the selection.
+  set-items: func(element: u32, items: list<string>);
+
+  /// The row selected in a ListBox, from 0, or -1 for none.
+  selected-index: func(element: u32) -> s32;
+
+  /// Selects a row of a ListBox, or none with -1. It raises no event.
+  select: func(element: u32, index: s32);
+
+  /// Whether a Switch is on.
+  checked: func(element: u32) -> bool;
+
+  /// Turns a Switch on or off. It raises no event.
+  set-checked: func(element: u32, state: bool);
+
+  /// Where the knob of a Slider is, from 0 to 100.
+  value: func(element: u32) -> s32;
+
+  /// Moves the knob of a Slider. A value outside 0 to 100 is brought back to the nearest.
+  /// It raises no event.
+  set-value: func(element: u32, value: s32);
+
+  /// Runs an action of the app each time its layout raises that event (onClick="endTask").
+  /// An action is a number of the app's own, which "run" is called with.
+  on: func(event: string, action: u32);
+
+  /// Runs an action of the app on that period, the first time one period from now, while
+  /// the app is on the screen.
+  every: func(milliseconds: u32, action: u32);
+
+  /// A line in the kernel's log, after the app's name.
+  log: func(text: string);
+
+  /// The buttons of a GamePad.
+  flags pad-buttons {
+    left,
+    right,
+    up,
+    down,
+    /// The first action button, which the layout names: X or the space bar on a keyboard.
+    a,
+    /// The second action button: Z or C on a keyboard.
+    b,
+  }
+
+  /// The buttons of a GamePad that are held now, by a finger or by a key.
+  buttons: func(element: u32) -> pad-buttons;
+}
+
+/// The phone as a whole: its clock, and what the kernel found of the machine when it started.
+interface system {
+  /// The panel the phone draws on.
+  record panel-info {
+    /// Its width, in pixels.
+    width: u32,
+    /// Its height, in pixels.
+    height: u32,
+    /// The display that drives it, as its driver names it. Empty when the kernel found none.
+    display: string,
+  }
+
+  /// A disk of the phone.
+  record disk-info {
+    /// The disk, as its driver names it. Empty when the kernel found none.
+    name: string,
+    /// Its size, in megabytes.
+    megabytes: u32,
+  }
+
+  /// Milliseconds since the kernel started. It wraps after 49 days.
+  uptime: func() -> u32;
+
+  /// The panel the phone draws on.
+  panel: func() -> panel-info;
+
+  /// How many cores of the processor are online.
+  cores: func() -> u32;
+
+  /// The machine's memory, in megabytes.
+  ram: func() -> u32;
+
+  /// The phone's storage: the first disk the kernel found.
+  disk: func() -> disk-info;
+
+  /// What stands for the finger, as its driver names it. Empty when the kernel found none.
+  pointer: func() -> string;
+
+  /// The kernel the phone runs on, with its version.
+  kernel: func() -> string;
+}
+
+/// The kernel's page allocator and its collector, in figures.
+interface memory {
+  total-pages: func() -> u32;
+  free-pages: func() -> u32;
+  /// The size of a page, in bytes.
+  page-size: func() -> u32;
+  /// The garbage collections so far.
+  collections: func() -> u32;
+}
+
+/// The phone's processes as a task manager shows them, and the two things it does to one.
+interface processes {
+  record process {
+    id: s32,
+    name: string,
+    /// It is an app: it has a screen and can be ended.
+    app: bool,
+    /// It runs now. An app that does not waits where it was.
+    running: bool,
+    /// The time the kernel's loop spent in it since it started, in milliseconds.
+    cpu-time: u32,
+  }
+
+  /// What became of a request to end or to show a process.
+  enum request-result {
+    done,
+    /// No process has that id any more.
+    not-found,
+    /// The process has no screen and runs as long as the phone.
+    part-of-system,
+  }
+
+  /// The time the times of the processes are compared with, in milliseconds: a share of the
+  /// CPU is how much a process's time grew between two reads, over how much this clock did.
+  clock: func() -> u32;
+
+  /// The processes: the shell first, then the apps in the order they started.
+  all: func() -> list<process>;
+
+  /// Ends an app. One that ends itself goes once the action that asked returns.
+  end: func(id: s32) -> request-result;
+
+  /// Puts an app on the screen.
+  switch-to: func(id: s32) -> request-result;
+
+  /// How many threads the kernel has.
+  thread-count: func() -> u32;
+}
+
+/// The WASM-4 consoles of the app's layout (wasm4.org), its Wasm4 elements. A console runs a
+/// cartridge, a file of the app's package: a game written for WASM-4, as its author built it.
+/// The system runs the cartridge beside the app, and the app is the console around it: it
+/// says when the frames run and which buttons are held.
+interface wasm4 {
+  /// The buttons of a console's gamepad, by the names WASM-4 gives them.
+  flags wasm4-buttons {
+    x,
+    z,
+    left,
+    right,
+    up,
+    down,
+  }
+
+  /// Runs frames of a console's cartridge, six at most, with those buttons held, and shows
+  /// the screen the last one left. A cartridge is written for 60 frames a second. One that
+  /// stops, or takes too long over a frame, stops the app.
+  run: func(element: u32, frames: u32, buttons: wasm4-buttons);
+}
+
+world program {
+  import app;
+  import system;
+  import memory;
+  import processes;
+  import wasm4;
+
+  /// Called once, when the app is loaded: it fills its screen and asks for its events and
+  /// its timers.
+  export start: func();
+
+  /// Runs an action the app gave a number to, with app.on or app.every.
+  export run: func(action: u32);
+}

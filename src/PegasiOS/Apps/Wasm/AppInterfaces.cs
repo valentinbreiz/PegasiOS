@@ -1,0 +1,62 @@
+// This code is licensed under the BSD 3-Clause license (see LICENSE for details)
+
+using System;
+using System.Diagnostics;
+using System.IO;
+using Cosmos.Kernel.System.Diagnostics;
+using PegasiOS.Processes;
+using PegasiOS.Wasm;
+
+namespace PegasiOS.Apps.Wasm;
+
+/// <summary>
+/// The interfaces of the system a package can ask for in its manifest, by name. They are all
+/// an app can do beyond the elements the system draws for it: a module that imports a function
+/// from an interface its package does not name is not loaded.
+/// </summary>
+internal static class AppInterfaces
+{
+    /// <summary>The imports of an interface, for one app.</summary>
+    /// <param name="name">The interface's name, as a manifest gives it.</param>
+    /// <param name="processes">The phone's processes.</param>
+    /// <param name="facts">What the kernel found of the machine.</param>
+    /// <param name="writer">Writes what a function returns into the app's memory.</param>
+    /// <param name="element">
+    /// The element the app has that number for, from the function the app called: it throws a
+    /// <see cref="WasmException"/> for a number the app was never given.
+    /// </param>
+    /// <exception cref="InvalidDataException">The system has no interface of that name.</exception>
+    public static WasmImports Create(string name, ProcessTable processes, PhoneFacts facts, AppWriter writer, Func<int, string, AppElement> element)
+    {
+        switch (name)
+        {
+            case SystemInterface.Name:
+                return SystemInterface.Create(facts, Uptime, writer);
+            case MemoryInterface.Name:
+                return MemoryInterface.Create();
+            case ProcessesInterface.Name:
+                return ProcessesInterface.Create(processes, Clock, CountThreads, writer);
+            case Wasm4Interface.Name:
+                return Wasm4Interface.Create(element);
+            default:
+                throw new InvalidDataException($"The system has no interface named '{name}'.");
+        }
+    }
+
+    /// <summary>Milliseconds since the kernel started.</summary>
+    private static long Uptime()
+    {
+        return Environment.TickCount64;
+    }
+
+    /// <summary>The clock the processes are timed with, in milliseconds.</summary>
+    private static long Clock()
+    {
+        return Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+    }
+
+    private static int CountThreads()
+    {
+        return SchedulerDiagnostics.ThreadCount;
+    }
+}
