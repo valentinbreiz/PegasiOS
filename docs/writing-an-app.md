@@ -246,36 +246,30 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 | `Button` | `id`, `text` | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
-| `Switch`, in a `Row` | `id`, `checked` (`true` or `false`, off when left out) | `onChange` | `Checked` |
-| `Slider` | `id`, `value` (where its knob starts, from 0 to 100) | `onChange` | `Value` |
 | `ListBox` | `id`, `rows` (how many it has room for, 4 when left out) or `fill` (`true`: it takes the height the screen has left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` | `SetItems`, `SetRows`, `AddRows`, `SelectedIndex`, `ShowRow`, `Marking`, `SetMark`, `SetAllMarks`, `GetMarks`, `SetText` |
 | `CommandBar`, of one to five `Command` elements | `id`, `hidden` (`true`: not shown until the code shows it) | | `Show`, `Hide` |
 | `Command` | `id`, `icon`, `text` | `onClick` | `SetText`, `Enabled` |
 | `Dialog` | `id`, `title`, `text`, `accept`, `cancel` | `onAccept` | `Show`, `Hide`, `SetText` |
 | `TextField`, in a `Dialog` | `id` | | `GetText`, `SetText` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
-| `AuraButton` | `id`, `text` | `onClick` | `SetText` |
-| `TextBox` | `id`, `text` (what it holds at first) | `onEnter` | `GetText`, `SetText` |
 | `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
 | `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
-A `Switch` sits on the right of a `Row`, in place of its text: `<Row label="Sound"><Switch id="sound" onChange="soundChanged" /></Row>`. Such a row has a label and nothing else. An `AuraButton` and a `TextBox` are a button and a text box of Aura's UI kit, with the kit's own look. A `TextBox` takes the keys of a keyboard on the dock. The phone's own keyboard, on its screen, types in the `TextField` of a `Dialog`: see [A dialog](#a-dialog).
+The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`: see [A dialog](#a-dialog).
 
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
-- `SetText(text)` sets what a `Label`, a `Button`, an `AuraButton` or a `Command` says, the value of a `Row`, the text a `TextBox` or a `TextField` holds, what a `Dialog` says under its title, or what a `ListBox` says while it has no row.
-- `GetText()` gives the same text back as it is now: in a `TextBox` or a `TextField`, what was typed.
+- `SetText(text)` sets what a `Label`, a `Button` or a `Command` says, the value of a `Row`, the text a `TextField` holds, what a `Dialog` says under its title, or what a `ListBox` says while it has no row.
+- `GetText()` gives the same text back as it is now: in a `TextField`, what was typed.
 - `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right. [A list](#a-list) has the rows with a picture, the marks and the rest.
 - `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
-- `Checked` is whether a `Switch` is on. Setting it raises no event.
-- `Value` is where the knob of a `Slider` is, from 0 to 100. Setting it raises no event, and a value outside is brought back to the nearest.
 - `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
-An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, when a tap turns a `Switch`, and each time the finger moves the knob of a `Slider` to another value. `onEnter` is raised by the Enter key in a `TextBox`. A `ListBox` has room for `rows` rows and a finger scrolls the others into it. Laps puts the last lap first, where it shows without a finger.
+An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`. A `ListBox` has room for `rows` rows and a finger scrolls the others into it. Laps puts the last lap first, where it shows without a finger.
 
-The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Switch` that is not in a `Row`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
+The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Command` that is not in a `CommandBar`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
 
 ```
 Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
@@ -537,7 +531,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 ## Not there yet
 
-- The keyboard on the screen anywhere but in a dialog's field: a `TextBox` takes the keys of a keyboard on the dock.
+- The keyboard on the screen anywhere but in a dialog's field.
 - The date and the time of day: an app has the up time only.
 - What a file holds: `Storage` lists a folder, makes one, renames and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
 - The network: the system has no interface for it.
@@ -550,7 +544,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 |---|---|
 | Find an element of the layout | `App.Find("id")` |
 | Set a text | `element.SetText(text)` |
-| Read a text, as what was typed in a text box | `element.GetText()` |
+| Read a text, as what was typed in a dialog's field | `element.GetText()` |
 | Fill a list | `element.SetItems(rows)` |
 | Fill a list with pictures and notes, and add the rows that follow | `element.SetRows(rows)`, `element.AddRows(rows)` |
 | Read or set the selected row | `element.SelectedIndex` |
@@ -558,8 +552,6 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Show or hide a bar of commands, open or close a dialog | `element.Show()`, `element.Hide()` |
 | Dim a command | `element.Enabled = false` |
 | Leave the app's screen | `App.Leave()` |
-| Read or set a switch | `element.Checked` |
-| Read or move a slider's knob | `element.Value` |
 | Answer an event of the layout | `App.On("name", action)` |
 | Run an action on a period | `App.Every(milliseconds, action)` |
 | Write a line in the log | `App.Log(text)` |

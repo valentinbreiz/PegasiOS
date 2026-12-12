@@ -226,11 +226,6 @@ def rounded(color, size, radius):
     return Picture(size, size, (color, box(0, 0, size, size, radius + 0.5)))
 
 
-def switch(track, knob_x):
-    """A whole switch: the track, a pill, and the knob around the pixel (knob_x, 26)."""
-    return Picture(96, 52, (track, box(0, 0, 96, 52, 26)), (WHITE, disc(knob_x, 26, 20)))
-
-
 ICON = 56
 GLYPH = 40
 KEY_GLYPH = 32
@@ -329,18 +324,6 @@ def frames():
             Frame("button.navigation.back.disabled", Picture(20, 26, (OFF, back)), place=("center", "center")),
             Frame("button.navigation.home", Picture(96, 8, (WHITE, box(0, 0, 96, 8, 4))), place=("center", "center")),
             Frame("button.navigation.home.disabled", Picture(96, 8, (OFF, box(0, 0, 96, 8, 4))), place=("center", "center")),
-        ]),
-        ("Switch: the whole switch, off and on, at rest and under the finger", [
-            Frame("check.off.normal", switch(OFF, 26)),
-            Frame("check.off.depressed", switch(ACCENT_PRESSED, 26)),
-            Frame("check.on.normal", switch(ACCENT, 69)),
-            Frame("check.on.depressed", switch(ACCENT_PRESSED, 69)),
-        ]),
-        ("TouchSlider: the rail, its part before the knob, and the knob", [
-            Frame("rail.horizontal", Picture(12, 8, (OFF, box(0, 0, 12, 8, 4))), left=4, right=4),
-            Frame("rail.horizontal.filled", Picture(12, 8, (ACCENT, box(0, 0, 12, 8, 4))), left=4, right=4),
-            Frame("slider.horizontal.normal", Picture(45, 45, (WHITE, disc(22, 22, 22)))),
-            Frame("slider.horizontal.depressed", Picture(45, 45, (ACCENT_PRESSED, disc(22, 22, 22)))),
         ]),
         ("Card and ListRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something", [
             Frame("list", rounded(SURFACE, 40, 18), 19, 19, 19, 19),

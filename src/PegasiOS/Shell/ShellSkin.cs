@@ -12,9 +12,8 @@ namespace PegasiOS.Shell;
 /// The skin of the shell: the frames its controls are drawn with. A frame is a picture, or
 /// several that stretch around a middle, cut from one sheet. The sheet and the XML that names
 /// the frames are embedded in the kernel, in the skin format of the UI kit, whose ThemeManager
-/// reads them; scripts/make-skin.py draws both. The kit's own components (the AuraButton and
-/// the TextBox of a layout) keep the kit's skin: this one holds what the shell's
-/// controls need and nothing else.
+/// reads them; scripts/make-skin.py draws both. The kit keeps its own skin for its own
+/// components: this one holds what the shell's controls need and nothing else.
 /// </summary>
 internal static class ShellSkin
 {

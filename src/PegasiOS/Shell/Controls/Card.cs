@@ -1,7 +1,5 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
-using Aura.UI.Components;
-
 namespace PegasiOS.Shell.Controls;
 
 /// <summary>A panel that groups rows and controls on a screen: the skin's frame of a list.</summary>
@@ -26,13 +24,5 @@ internal sealed class Card : Container
         }
 
         return card;
-    }
-
-    /// <summary>Puts a control on the right of a row of the card, centered on the row's height.</summary>
-    public void AddAccessory(ListRow row, Component accessory, int rightPadding)
-    {
-        accessory.X = Width - rightPadding - accessory.Width;
-        accessory.Y = row.Y + ((row.Height - accessory.Height) / 2);
-        AddChild(accessory);
     }
 }

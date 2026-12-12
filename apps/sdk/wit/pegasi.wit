@@ -10,12 +10,12 @@ interface app {
   /// have stops the app.
   find: func(id: string) -> u32;
 
-  /// What a Label, a Button, an AuraButton or a Command says, the value on the right of a
-  /// Row, the text a TextBox or a TextField holds, what a Dialog says under its title, or
-  /// what a ListBox says while it has no row.
+  /// What a Label, a Button or a Command says, the value on the right of a Row, the text a
+  /// TextField holds, what a Dialog says under its title, or what a ListBox says while it
+  /// has no row.
   set-text: func(element: u32, text: string);
 
-  /// What set-text sets, as it is now: in a TextBox or a TextField, what was typed.
+  /// What set-text sets, as it is now: in a TextField, what was typed.
   text: func(element: u32) -> string;
 
   /// The rows of a ListBox, each one line. In a row, a tab separates the title, on the
@@ -90,19 +90,6 @@ interface app {
 
   /// Selects a row of a ListBox, or none with -1. It raises no event.
   select: func(element: u32, index: s32);
-
-  /// Whether a Switch is on.
-  checked: func(element: u32) -> bool;
-
-  /// Turns a Switch on or off. It raises no event.
-  set-checked: func(element: u32, state: bool);
-
-  /// Where the knob of a Slider is, from 0 to 100.
-  value: func(element: u32) -> s32;
-
-  /// Moves the knob of a Slider. A value outside 0 to 100 is brought back to the nearest.
-  /// It raises no event.
-  set-value: func(element: u32, value: s32);
 
   /// Runs an action of the app each time its layout raises that event (onClick="endTask").
   /// An action is a number of the app's own, which "run" is called with.

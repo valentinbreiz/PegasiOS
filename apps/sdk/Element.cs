@@ -22,23 +22,6 @@ public readonly struct Element
         set => AppImports.Select(_number, value);
     }
 
-    /// <summary>Whether a Switch is on. Setting it raises no event.</summary>
-    public bool Checked
-    {
-        get => AppImports.Checked(_number);
-        set => AppImports.SetChecked(_number, value);
-    }
-
-    /// <summary>
-    /// Where the knob of a Slider is, from 0 to 100. A value outside is brought back to the
-    /// nearest. Setting it raises no event.
-    /// </summary>
-    public int Value
-    {
-        get => AppImports.Value(_number);
-        set => AppImports.SetValue(_number, value);
-    }
-
     /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
     public PadButtons Buttons => AppImports.Buttons(_number);
 
@@ -64,16 +47,16 @@ public readonly struct Element
     }
 
     /// <summary>
-    /// Sets what a Label, a Button, an AuraButton or a Command says, the value on the right of
-    /// a Row, the text a TextBox or a TextField holds, what a Dialog says under its title, or
-    /// what a ListBox says while it has no row.
+    /// Sets what a Label, a Button or a Command says, the value on the right of a Row, the
+    /// text a TextField holds, what a Dialog says under its title, or what a ListBox says
+    /// while it has no row.
     /// </summary>
     public void SetText(string text)
     {
         AppImports.SetText(_number, text);
     }
 
-    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextBox or a TextField, what was typed.</summary>
+    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextField, what was typed.</summary>
     public string GetText()
     {
         return AppImports.Text(_number);

@@ -91,7 +91,7 @@ When the phone starts, the shell reads the manifest of each package it is told o
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
-1. It builds the layout: the controls, and an element for each `id`. A control is the shell's own (a button, a row, a switch, a slider, a list, a bar of commands, a dialog) or one of the UI kit's as Aura draws it (an `AuraButton`, a `TextBox`). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
+1. It builds the layout: the controls, and an element for each `id`. A control is the shell's own: a button, a row, a list, a bar of commands, a dialog. A `Wasm4` gets its console here, with the cartridge it names loaded in it.
 2. It reads the module from the image.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
@@ -208,7 +208,7 @@ sequenceDiagram
 
 1. The button calls the handler the layout gave it for `onClick="lap"`.
 2. `WasmApp.Raise` looks up the action the app gave for `lap` and calls `run` with it. An event the app gave no action for is a line in the log.
-3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: for a switch that was turned or a slider that was moved, the code asks the control (`app.checked`, `app.value`), and for a list, which row was tapped and which are marked (`app.selected-index`, `app.marks`).
+3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: the code asks the control, for a list which row was tapped and which are marked (`app.selected-index`, `app.marks`), for a field what was typed (`app.text`).
 4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a control wants another size and the others have to move, a dialog was opened or closed, or the app asked to leave its screen.
 
 A timer goes the same way from step 2. The screen shown ticks its app on each pass, and a timer that is due calls `run` with its action.
@@ -243,7 +243,7 @@ An app is stopped by anything it cannot go on from:
 - a trap in its code;
 - an exception its code did not catch. The kernel sees only that one was thrown, so the SDK writes the exception's message to the log before it leaves the module;
 - a call past its budget;
-- a call the system refused: an element the layout does not have, a property an element does not have (the rows of a label, the value of a switch), an address outside the memory, a text too long;
+- a call the system refused: an element the layout does not have, a property an element does not have (the rows of a label, the marks of a button), an address outside the memory, a text too long;
 - a cartridge of its own that stopped;
 - an allocator that answers an address that is not room in the module's memory.
 
@@ -448,6 +448,6 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - An app that is not on the screen does no work.
 - The system has no interface for the date or for the network, and `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
-- The keyboard on the screen types in a dialog's field only: a `TextBox` takes the keys of a keyboard on the dock.
+- The keyboard on the screen types in a dialog's field only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.
 - Only the module's own memory is limited. What the kernel holds for an app (its controls, its module once decoded) is not counted.

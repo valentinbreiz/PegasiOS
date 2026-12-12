@@ -61,7 +61,7 @@ The phone's disk is `emmc.img`, a sparse file of 32 GB at the root of the reposi
 
 ## The skin
 
-The shell's controls (the buttons, the switch, the slider, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`ShellSkin.GetFrame("button.normal")`) and the UI kit draws them, stretching what has to stretch. The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
+The shell's controls (the buttons, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`ShellSkin.GetFrame("button.normal")`) and the UI kit draws them, stretching what has to stretch. The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
 
 | File | What it holds |
 |---|---|
@@ -70,7 +70,7 @@ The shell's controls (the buttons, the switch, the slider, the tiles, the cards 
 
 `scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a control looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
 
-The kit's own components (the `AuraButton` and the `TextBox` of a layout) keep the kit's skin. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+The kit keeps its own skin for its own components. A frame the shell asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
 ## The game
 
@@ -140,7 +140,7 @@ An app is a package: a folder of three files, laid out as [Aura's packages](http
 | File | What it holds |
 |---|---|
 | `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
-| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, switches, sliders, bars of commands, dialogs |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, bars of commands, dialogs |
 | `main.wasm` | the app's code |
 | a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
@@ -205,7 +205,7 @@ internal static class Program
 }
 ```
 
-`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list and the ones that are marked, whether a switch is on, where a slider's knob is, whether a bar or a dialog is shown. NetWasm writes the code under them from `pegasi.wit`.
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list and the ones that are marked, whether a bar or a dialog is shown. NetWasm writes the code under them from `pegasi.wit`.
 
 What it means for the code:
 
@@ -228,23 +228,19 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 | `Label` | `id`, `text`, `color` (`text` or `dim`) | |
 | `Button` | `id`, `text` | `onClick` |
 | `Card`, of `Row` elements | | |
-| `Row` | `id`, `label` (on the left), `text` (the value, on the right), or a `Switch` in it in place of the text | |
-| `Switch`, in a `Row` | `id`, `checked` (`true` or `false`) | `onChange` |
-| `Slider`, from 0 to 100 | `id`, `value` (where its knob starts) | `onChange` |
+| `Row` | `id`, `label` (on the left), `text` (the value, on the right) | |
 | `ListBox`, which a finger scrolls | `id`, `rows` (how many it has room for) or `fill` (it takes the height that is left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` |
 | `CommandBar`, of one to five `Command` elements | `id`, `hidden` (until the code shows it) | |
 | `Command`, a picture over a word | `id`, `icon`, `text` | `onClick` |
 | `Dialog`, over the screen when the code opens it | `id`, `title`, `text`, `accept` and `cancel` (what its two buttons say) | `onAccept` |
 | `TextField`, in a `Dialog`, which the keyboard on the screen types in | `id` | |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | |
-| `AuraButton`, a button as Aura's kit draws it | `id`, `text` | `onClick` |
-| `TextBox`, the kit's, which a keyboard types in | `id`, `text` (what it holds at first) | `onEnter` |
 | `Wasm4`, the screen of a WASM-4 console | `id`, `cartridge` (a `.wasm` file of the package), `scale` | |
 | `GamePad`, four directions and two action buttons | `id`, `a` and `b` (what the two action buttons say) | |
 
 An element or an attribute the loader does not know is an error that names it.
 
-Not there yet: reading and writing what a file holds, copying or moving one, and packages installed while the phone runs. The keyboard on the screen types in a dialog's field only: a `TextBox` takes the keys of a keyboard on the dock.
+Not there yet: reading and writing what a file holds, copying or moving one, and packages installed while the phone runs. The keyboard on the screen types in a dialog's field only.
 
 ## Layout
 

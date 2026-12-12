@@ -223,10 +223,6 @@ internal sealed class WasmApp
         imports.AddAction("leave", 0, Leave);
         imports.AddFunction("selected-index", 1, GetSelectedIndex);
         imports.AddAction("select", 2, Select);
-        imports.AddFunction("checked", 1, GetChecked);
-        imports.AddAction("set-checked", 2, SetChecked);
-        imports.AddFunction("value", 1, GetValue);
-        imports.AddAction("set-value", 2, SetValue);
         imports.AddAction("on", 3, On);
         imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
@@ -523,66 +519,6 @@ internal sealed class WasmApp
         catch (AppException ex)
         {
             throw new WasmException($"app.select: {ex.Message}");
-        }
-
-        return 0;
-    }
-
-    /// <summary>checked(element): 1 when a switch is on, 0 when it is off.</summary>
-    private int GetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
-    {
-        AppElement element = Element(arguments[0], "app.checked");
-        try
-        {
-            return element.IsChecked ? 1 : 0;
-        }
-        catch (AppException ex)
-        {
-            throw new WasmException($"app.checked: {ex.Message}");
-        }
-    }
-
-    /// <summary>set-checked(element, state): turns a switch on, or off with 0.</summary>
-    private int SetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
-    {
-        AppElement element = Element(arguments[0], "app.set-checked");
-        try
-        {
-            element.IsChecked = arguments[1] != 0;
-        }
-        catch (AppException ex)
-        {
-            throw new WasmException($"app.set-checked: {ex.Message}");
-        }
-
-        return 0;
-    }
-
-    /// <summary>value(element): where the knob of a slider is.</summary>
-    private int GetValue(Span<byte> memory, ReadOnlySpan<int> arguments)
-    {
-        AppElement element = Element(arguments[0], "app.value");
-        try
-        {
-            return element.Value;
-        }
-        catch (AppException ex)
-        {
-            throw new WasmException($"app.value: {ex.Message}");
-        }
-    }
-
-    /// <summary>set-value(element, value): moves the knob of a slider.</summary>
-    private int SetValue(Span<byte> memory, ReadOnlySpan<int> arguments)
-    {
-        AppElement element = Element(arguments[0], "app.set-value");
-        try
-        {
-            element.Value = arguments[1];
-        }
-        catch (AppException ex)
-        {
-            throw new WasmException($"app.set-value: {ex.Message}");
         }
 
         return 0;
