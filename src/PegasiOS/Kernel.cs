@@ -10,6 +10,7 @@ using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
 using PegasiOS.Shell;
+using PegasiOS.Storage;
 using Sys = Cosmos.Kernel.System;
 
 namespace PegasiOS;
@@ -46,7 +47,7 @@ public class Kernel : Sys.Kernel
             // take their frames from the shell's.
             Gui.Initialize(canvas, PCScreenFont.DefaultFont);
             ShellSkin.Load();
-            _shell = new PhoneShell(canvas, DeviceFacts.Read(canvas));
+            _shell = new PhoneShell(canvas, DeviceFacts.Read(canvas), PhoneStorage.Open());
 
             Log.WriteString("[PegasiOS] panel ");
             Log.WriteNumber(canvas.Width);

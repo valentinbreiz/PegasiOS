@@ -2,6 +2,7 @@
   <Folder Name="/apps/">
     <Project Path="apps/About/About.csproj" />
     <Project Path="apps/CosmicInw4ders/CosmicInw4ders.csproj" />
+    <Project Path="apps/Files/Files.csproj" />
     <Project Path="apps/TaskManager/TaskManager.csproj" />
   </Folder>
   <Folder Name="/src/">

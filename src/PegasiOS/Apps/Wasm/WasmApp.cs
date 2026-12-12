@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using PegasiOS.Processes;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Wasm;
@@ -79,15 +78,20 @@ internal sealed class WasmApp
     /// <param name="module">The app's .wasm file.</param>
     /// <param name="view">The app's layout.</param>
     /// <param name="interfaces">The names of the interfaces of the system the app was granted.</param>
-    /// <param name="processes">The phone's processes.</param>
-    /// <param name="facts">What the kernel found of the machine.</param>
+    /// <param name="services">What of the phone the interfaces of the system work on.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
     /// <exception cref="WasmException">
     /// The module is not valid, imports a function no interface it was granted has, starts with
     /// more memory than an app may have, or its runtime failed to set itself up.
     /// </exception>
     /// <exception cref="System.IO.InvalidDataException">The system has no interface of one of those names.</exception>
-    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, ProcessTable processes, PhoneFacts facts, Action<string> log)
+    /// <remarks>
+    /// The phone's parts come in one object, so that every argument is in a register. With
+    /// <c>this</c>, a ninth argument goes on the stack, and on ARM64 Cosmos returns to address
+    /// 0 from a method that makes such a call and catches an exception, as the screen that
+    /// loads an app does. docs/app-architecture.md, "On Cosmos 3.0.97", has what was measured.
+    /// </remarks>
+    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, PhoneServices services, Action<string> log)
     {
         _view = view;
         _log = log;
@@ -96,7 +100,7 @@ internal sealed class WasmApp
         imports[0] = CreateInterface();
         for (int i = 0; i < interfaces.Count; i++)
         {
-            imports[i + 1] = AppInterfaces.Create(interfaces[i], processes, facts, _writer, Element);
+            imports[i + 1] = AppInterfaces.Create(interfaces[i], services, _writer, Element);
         }
 
         _instance = engine.Instantiate(module, s_options, imports);

@@ -2,9 +2,11 @@
 # Boots the PegasiOS ISO in a QEMU virtual machine sized like the
 # PinePhone Beta Edition with Convergence Package (docs/pinephone.md).
 #
-#   scripts/run-pinephone.sh [--headless] [--iso PATH] [--serial SPEC] [-- extra QEMU args]
+#   scripts/run-pinephone.sh [--headless] [--iso PATH] [--emmc PATH] [--serial SPEC] [-- extra QEMU args]
 #
 # --serial takes a QEMU character device (default stdio, e.g. file:uart.log).
+# --emmc takes the image of the phone's disk (default emmc.img, in the repository). It is
+# created blank when it is not there: 32 GB with nothing on it, which the Files app sets up.
 #
 # QEMU has no Allwinner A64 machine, so this is the generic ARM64 `virt`
 # machine given the phone's shape, not an emulation of its chips:
@@ -33,6 +35,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --headless) HEADLESS=1 ;;
         --iso) ISO="$2"; shift ;;
+        --emmc) EMMC="$2"; shift ;;
         --serial) SERIAL="$2"; shift ;;
         --) shift; EXTRA=("$@"); break ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots PegasiOS headless in the PinePhone VM, drives it and takes screenshots.
 
-    scripts/vm-drive.py --out DIR [--wait-for TEXT] [--boot-timeout S] STEP...
+    scripts/vm-drive.py --out DIR [--emmc PATH] [--wait-for TEXT] [--boot-timeout S] STEP...
 
 Each STEP runs in order once the serial log shows the boot marker:
 
@@ -14,6 +14,10 @@ Each STEP runs in order once the serial log shows the boot marker:
 
 The serial output goes to DIR/uart.log. Exit code 0 when every step ran and
 the log holds no kernel panic.
+
+The phone's disk is emmc.img, in the repository, and keeps what a run leaves on it.
+--emmc PATH boots on another image, created blank when it is not there: a run that
+must start from a disk it knows gives one of its own.
 """
 
 import argparse
@@ -164,6 +168,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True)
     parser.add_argument("--iso")
+    parser.add_argument("--emmc")
     parser.add_argument("--wait-for", default="[PegasiOS] ready")
     parser.add_argument("--boot-timeout", type=float, default=120)
     parser.add_argument("steps", nargs="*")
@@ -179,6 +184,8 @@ def main():
     command = [os.path.join(ROOT, "scripts", "run-pinephone.sh"), "--headless", "--serial", f"file:{uart}"]
     if args.iso:
         command += ["--iso", args.iso]
+    if args.emmc:
+        command += ["--emmc", args.emmc]
     command += ["--", "-qmp", f"unix:{qmp_path},server=on,wait=off"]
 
     qemu = subprocess.Popen(command, stdin=subprocess.DEVNULL)

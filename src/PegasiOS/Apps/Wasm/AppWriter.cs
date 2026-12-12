@@ -46,9 +46,30 @@ internal sealed class AppWriter
         return address;
     }
 
+    /// <summary>
+    /// Checks that the app's memory holds the room a function is about to write a record in,
+    /// before the function does anything else.
+    /// </summary>
+    /// <exception cref="WasmException">The room is not inside the app's memory.</exception>
+    public void Require(int address, int length, string function)
+    {
+        Range(address, length, function);
+    }
+
     public void WriteInt32(int address, int value, string function)
     {
         BinaryPrimitives.WriteInt32LittleEndian(Range(address, sizeof(int), function), value);
+    }
+
+    public void WriteInt64(int address, long value, string function)
+    {
+        BinaryPrimitives.WriteInt64LittleEndian(Range(address, sizeof(long), function), value);
+    }
+
+    /// <summary>Writes a byte: the case of an enum, which a record holds as its place in the enum.</summary>
+    public void WriteByte(int address, byte value, string function)
+    {
+        Range(address, 1, function)[0] = value;
     }
 
     public void WriteBoolean(int address, bool value, string function)

@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose three apps are WebAssembly modules: a game, a task manager, and one that shows what the kernel found of the machine. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose four apps are WebAssembly modules: a game, a task manager, a file manager, and one that shows what the kernel found of the machine. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -16,13 +16,14 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 - The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
-- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game and Tasks a Task Manager.
+- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game, Tasks a Task Manager and Files a file manager.
 - The shell's controls are built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. They are drawn from a skin in the kit's format: see [The skin](#the-skin).
-- Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the three apps of the phone are built as anyone's would be. See [Apps](#apps).
+- Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the four apps of the phone are built as anyone's would be. See [Apps](#apps).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
+- It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. Files shows its folders and its files, makes a folder, and deletes a file or an empty folder. The kernel never writes to a disk on its own: a blank disk stays blank until Files is told to set it up. See [The storage](#the-storage).
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
-One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About and the Task Manager ran in every boot that opened and ended them, but a build with one more app halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
+One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About, the Task Manager and Files ran in every boot that opened them, but an earlier build, with another app, halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
 
@@ -54,6 +55,8 @@ python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-272 sleep=0.4 tap sl
 ```
 
 The shell and the apps write what they do on the serial line (`[PegasiOS] screen About`, `[TaskManager] end About`), which lands in `out/uart.log`.
+
+The phone's disk is `emmc.img`, a sparse file of 32 GB at the root of the repository. `make run` and `vm-drive.py` create it blank when it is not there, and it keeps what the phone writes: delete it to start from a blank disk again. `--emmc PATH` gives either of them another image, which is how a check starts from a disk it knows.
 
 ## The skin
 
@@ -89,6 +92,39 @@ Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space 
 
 The app's code is about 170 lines of C#, which make a module of 37 KB beside a cartridge of 33 KB. The console has no sound yet, and what a cartridge saves is lost when its app ends. Another cartridge is another app of the same shape: a folder under `apps/` with the `.wasm` file in it, and that folder in `s_packages`, in `Shell/PhoneShell.cs`.
 
+## The storage
+
+<p align="center">
+  <img src="docs/images/files-app.png" alt="Files running in PegasiOS" width="320"><br>
+  <sub>Files, on a folder of the phone's storage, in the PinePhone virtual machine.</sub>
+</p>
+
+The phone's storage is the first partition of its disk: a FAT volume, which the kernel mounts when it starts. FAT32 is what a memory card is sold with and what every other system reads, so what is on the phone is not shut in it. This puts a file in the phone's Pictures from Linux, with [mtools](https://www.gnu.org/software/mtools/), while the virtual machine is off:
+
+```bash
+mcopy -i emmc.img@@1M Sunset.jpg ::/Pictures/
+```
+
+The kernel never writes to a disk on its own. What it does depends on what the disk holds:
+
+| The disk | What the phone does |
+|---|---|
+| has a FAT volume in its first partition | mounts it |
+| is blank: no partition, and nothing but zeros in its first mebibyte | leaves it blank. Files offers Set up, which asks twice, then makes a partition table with one partition, a FAT32 volume in it and the phone's five folders |
+| holds anything else | leaves it as it is, and Files says so |
+
+Files is behind the Files tile. A tap on a row opens a folder or selects a file, Up goes to the folder above, and Previous and Next turn the pages of a folder that has more than nine entries. New folder makes one, named New folder, then New folder 2: the phone has no keyboard on its screen to type a name with. Delete removes a file or an empty folder, once a second tap confirms it. Its code is under `apps/Files/`: about 730 lines of C#, which make a module of 90 KB.
+
+Files is an app like the others, with nothing of its own in the kernel. What it reaches is the `storage` interface, which any app has once its manifest asks for it (see [Apps](#apps)). An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder, makes one, deletes a file or an empty folder, and sets up a blank disk. It does not read or write what a file holds yet, and it has no dates: [The storage](docs/app-architecture.md#the-storage) has the rest.
+
+Three pieces make it:
+
+| Path | What it holds |
+|---|---|
+| `src/PegasiOS/Storage/PhoneStorage.cs` | the phone's volume over Cosmos's file systems: what mounts it, what sets a blank disk up, and where a path of an app is in the kernel's own tree |
+| `src/PegasiOS/Apps/Wasm/StorageInterface.cs`, `src/PegasiOS/Apps/FilePath.cs` | the `storage` interface, and the check every path an app gives goes through |
+| `apps/Files/` | the app |
+
 ## Apps
 
 <p align="center">
@@ -117,6 +153,7 @@ The module reaches nothing but the functions it imports, and it can import only 
 | `system` | the phone's up time, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | those whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
+| `storage` | the folders and the files of the phone's volume: listing a folder, making one, deleting a file or an empty folder; setting up a blank disk | those whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | those whose manifest names it |
 
 The interfaces are written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), in `apps/sdk/wit/pegasi.wit`: that file is the contract between an app and the system. A text, a list and a record cross the border laid out as the component model's [canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md) says.
@@ -132,6 +169,8 @@ Every app whose code is loaded is a process, and so is the shell. They all run o
 The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
 
 About is an app of the same kind, and the shortest to read: `apps/About/`, 38 lines of C# that make a module of 35 KB. It shows what the kernel found of the machine, which it asks the `system` interface for, and who the wallpaper is credited to.
+
+Files, the largest of the four, is told of in [The storage](#the-storage).
 
 ### Writing an app
 
@@ -165,7 +204,7 @@ internal static class Program
 }
 ```
 
-`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list, whether a switch is on, where a slider's knob is. NetWasm writes the code under them from `pegasi.wit`.
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list, whether a switch is on, where a slider's knob is. NetWasm writes the code under them from `pegasi.wit`.
 
 What it means for the code:
 
@@ -200,13 +239,13 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 
 An element or an attribute the loader does not know is an error that names it.
 
-Not there yet: a list that scrolls, a keyboard on the screen (a `TextBox` takes the keys of a keyboard on the dock), and packages installed while the phone runs.
+Not there yet: a list that scrolls, a keyboard on the screen (a `TextBox` takes the keys of a keyboard on the dock), reading and writing what a file holds, and packages installed while the phone runs.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the wallpaper, the shell's skin and the built packages under `Resources/` |
+| `src/PegasiOS/` | the kernel: `Kernel.cs`, the shell under `Shell/`, its touch controls under `Shell/Controls/`, what builds an app's layout under `Shell/Layout/`, the WebAssembly engine under `Wasm/`, the WASM-4 console under `Wasm4/`, the apps' packages and their interfaces under `Apps/`, the processes under `Processes/`, the phone's storage under `Storage/`, the wallpaper, the shell's skin and the built packages under `Resources/` |
 | `apps/` | the sources of the apps that come as packages, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files' screen: the folder shown, what it holds, then the buttons. A tap on a row opens a
+     folder or selects a file. The list shows 9 rows and does not scroll: Previous and Next
+     turn its pages. The second button says Set up on a disk with no volume. Program.cs fills
+     all of it, and its PageRows is the list's rows. -->
+<Screen title="Files">
+  <Label id="path" />
+  <ListBox id="entries" rows="9" onChange="select" />
+  <Stack orientation="horizontal" spacing="16">
+    <Button text="Up" onClick="up" />
+    <Button id="action" text="New folder" onClick="action" />
+    <Button id="delete" text="Delete" onClick="delete" />
+  </Stack>
+  <Stack orientation="horizontal" spacing="16">
+    <Button text="Previous" onClick="previous" />
+    <Button text="Next" onClick="next" />
+  </Stack>
+  <Label id="status" color="dim" />
+</Screen>

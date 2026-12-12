@@ -4,7 +4,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using Cosmos.Kernel.System.Diagnostics;
-using PegasiOS.Processes;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Wasm;
@@ -18,24 +17,25 @@ internal static class AppInterfaces
 {
     /// <summary>The imports of an interface, for one app.</summary>
     /// <param name="name">The interface's name, as a manifest gives it.</param>
-    /// <param name="processes">The phone's processes.</param>
-    /// <param name="facts">What the kernel found of the machine.</param>
+    /// <param name="services">What of the phone the interfaces work on.</param>
     /// <param name="writer">Writes what a function returns into the app's memory.</param>
     /// <param name="element">
     /// The element the app has that number for, from the function the app called: it throws a
     /// <see cref="WasmException"/> for a number the app was never given.
     /// </param>
     /// <exception cref="InvalidDataException">The system has no interface of that name.</exception>
-    public static WasmImports Create(string name, ProcessTable processes, PhoneFacts facts, AppWriter writer, Func<int, string, AppElement> element)
+    public static WasmImports Create(string name, PhoneServices services, AppWriter writer, Func<int, string, AppElement> element)
     {
         switch (name)
         {
             case SystemInterface.Name:
-                return SystemInterface.Create(facts, Uptime, writer);
+                return SystemInterface.Create(services.Facts, Uptime, writer);
             case MemoryInterface.Name:
                 return MemoryInterface.Create();
             case ProcessesInterface.Name:
-                return ProcessesInterface.Create(processes, Clock, CountThreads, writer);
+                return ProcessesInterface.Create(services.Processes, Clock, CountThreads, writer);
+            case StorageInterface.Name:
+                return StorageInterface.Create(services.Storage, writer);
             case Wasm4Interface.Name:
                 return Wasm4Interface.Create(element);
             default:

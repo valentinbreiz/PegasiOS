@@ -1,0 +1,107 @@
+// This code is licensed under the BSD 3-Clause license (see LICENSE for details)
+
+using System.Collections.Generic;
+using PegasiOS.Wasm;
+
+namespace PegasiOS.Apps.Wasm;
+
+/// <summary>
+/// The "storage" interface: the folders and the files of the phone's volume, and setting up a
+/// disk that has none. An app names a place by a path from the volume's root, which is checked
+/// here (<see cref="FilePath.IsValid"/>): a text that is no such path is answered
+/// <see cref="FileResult.BadPath"/>, and the store never sees it.
+/// <para>
+/// What goes wrong on a volume (a folder that is gone, a name that is taken) is the answer of
+/// a request, not a mistake of the app: the app goes on. A text outside the app's memory
+/// stops it, as for any interface.
+/// </para>
+/// </summary>
+internal static class StorageInterface
+{
+    public const string Name = "storage";
+
+    /// <summary>The most entries of a folder an app is given: a folder that holds more is listed truncated.</summary>
+    public const int MaxEntries = 1024;
+
+    // An entry as the world's record lays it in the app's memory: name (an address and a
+    // length), folder, size. The size is 64 bits, which the record is aligned on.
+    private const int EntrySize = 24;
+    private const int EntryAlignment = 8;
+    private const int EntryNameOffset = 0;
+    private const int EntryFolderOffset = 8;
+    private const int EntrySizeOffset = 16;
+
+    // A listing: result, entries (an address and a count), truncated.
+    private const int ListingSize = 16;
+    private const int ListingResultOffset = 0;
+    private const int ListingEntriesOffset = 4;
+    private const int ListingTruncatedOffset = 12;
+
+    /// <param name="store">The phone's storage.</param>
+    /// <param name="writer">Writes what a function returns into the app's memory.</param>
+    public static WasmImports Create(IFileStore store, AppWriter writer)
+    {
+        WasmImports imports = new(AppAbi.Interface(Name));
+
+        // state(): what the storage is ready for, as the state's place in the enum.
+        imports.AddFunction("state", 0, (memory, arguments) => (int)store.State);
+
+        // set-up(): a volume on a blank disk. A result, as its place in the enum.
+        imports.AddFunction("set-up", 0, (memory, arguments) => (int)store.SetUp());
+
+        // read-folder(path, length, result): the listing is written at "result".
+        imports.AddAction("read-folder", 3, (memory, arguments) =>
+            ReadFolder(store, writer, WasmText.Read(memory, arguments[0], arguments[1], "storage.read-folder"), arguments[2]));
+
+        // create-folder(path, length) and delete(path, length): a result.
+        imports.AddFunction("create-folder", 2, (memory, arguments) =>
+            (int)CreateFolder(store, WasmText.Read(memory, arguments[0], arguments[1], "storage.create-folder")));
+        imports.AddFunction("delete", 2, (memory, arguments) =>
+            (int)Delete(store, WasmText.Read(memory, arguments[0], arguments[1], "storage.delete")));
+        return imports;
+    }
+
+    private static int ReadFolder(IFileStore store, AppWriter writer, string path, int result)
+    {
+        const string Function = "storage.read-folder";
+
+        writer.Require(result, ListingSize, Function);
+
+        // The folder is read whole before a byte is written: the app's allocator runs between
+        // two entries, and is code.
+        List<FileEntry> entries = [];
+        bool truncated = false;
+        FileResult outcome = FilePath.IsValid(path) ? store.ReadFolder(path, MaxEntries, entries, out truncated) : FileResult.BadPath;
+        if (outcome != FileResult.Done)
+        {
+            entries.Clear();
+            truncated = false;
+        }
+
+        int list = writer.Allocate(EntryAlignment, entries.Count * EntrySize, Function);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            FileEntry entry = entries[i];
+            int record = list + (i * EntrySize);
+            writer.WriteText(record + EntryNameOffset, entry.Name, Function);
+            writer.WriteBoolean(record + EntryFolderOffset, entry.IsFolder, Function);
+            writer.WriteInt64(record + EntrySizeOffset, (long)entry.Size, Function);
+        }
+
+        writer.WriteByte(result + ListingResultOffset, (byte)outcome, Function);
+        writer.WriteList(result + ListingEntriesOffset, list, entries.Count, Function);
+        writer.WriteBoolean(result + ListingTruncatedOffset, truncated, Function);
+        return 0;
+    }
+
+    private static FileResult CreateFolder(IFileStore store, string path)
+    {
+        return FilePath.IsValid(path) ? store.CreateFolder(path) : FileResult.BadPath;
+    }
+
+    private static FileResult Delete(IFileStore store, string path)
+    {
+        // The root is a path, and not one to delete.
+        return FilePath.IsValid(path) && path != FilePath.Root ? store.Delete(path) : FileResult.BadPath;
+    }
+}

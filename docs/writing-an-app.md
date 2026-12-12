@@ -186,6 +186,7 @@ internal static class Program
 ```
 About: main.wasm 35113 bytes, About.xml main.wasm package.xml
 CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
+Files: main.wasm 90188 bytes, Files.xml main.wasm package.xml
 Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
 TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
 NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
@@ -194,15 +195,15 @@ NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 The shell gives a tile to each package it is told of, and has no other: the phone's own apps are in that list too. Add the package's folder to it, in `src/PegasiOS/Shell/PhoneShell.cs`:
 
 ```csharp
-private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Laps"];
+private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Files", "Apps/Laps"];
 ```
 
-`make run` builds the kernel and boots it. The Laps tile comes after Tasks. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
+`make run` builds the kernel and boots it. The Laps tile comes after Files. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
 
 ```
 [PegasiOS] screen Laps
-[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 185 ms
-[PegasiOS] app Laps: started in 37 ms
+[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 194 ms
+[PegasiOS] app Laps: started in 39 ms
 [Laps] lap 1 at 0:07.3
 [Laps] lap 2 at 0:08.9
 [Laps] lap 3 at 0:10.3
@@ -213,8 +214,8 @@ The kernel's own build compiles no app: the built package is a part of the repos
 `scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-76 sleep=0.4 tap sleep=4 \
-    move=74,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-76 sleep=0.4 tap sleep=4 \
+    move=-174,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
     move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
 ```
 
@@ -303,10 +304,32 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 | `Phone` | `system` | `Uptime`, milliseconds since the phone started, and what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel` |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
+| `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path)`, `CreateFolder(path)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
 
 `Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger. About, in `apps/About/`, reads all of them.
+
+`Storage` is the phone's volume. A path names a place of it from its root, `/`, with one `/` before each name: `/Documents/Notes`. This writes what a folder holds in the log:
+
+```csharp
+FolderListing listing = Storage.ReadFolder("/Documents");
+if (listing.Result == FileResult.Done)
+{
+    foreach (FolderEntry entry in listing.Entries)
+    {
+        App.Log(entry.Folder ? $"{entry.Name}/" : $"{entry.Name}, {entry.Size} bytes");
+    }
+}
+```
+
+- Nothing of `Storage` throws. What goes wrong on a volume is an answer, which the code reads: a `FileResult` is `Done`, `NotFound`, `AlreadyExists`, `NotEmpty`, `BadPath`, `NotReady` or `Failed`.
+- A listing has the folder's entries in the order the volume keeps them, 1024 at most: `Truncated` says that the folder holds more. A `FolderEntry` has a `Name`, `Folder`, which is false for a file, and a file's `Size` in bytes.
+- `Delete` removes a file, or a folder that holds nothing: a folder that holds something answers `NotEmpty`.
+- A name has 255 characters at most. The volume is FAT, which finds a name whatever its case (`/documents` is `/Documents`) and keeps none with one of `" * : < > ? |` in it, with a space at either end or with a dot at the end: `CreateFolder` answers `BadPath` for those.
+- `Storage.State` says what there is to work with: `Ready`, `NoDisk`, `Blank` for a disk that holds nothing, or `Unreadable` for one that holds something the phone does not read. The other members answer `NotReady` until the state is `Ready`. `SetUp()` is the one that wants a blank disk: it makes the phone's volume on it, and touches no other disk.
+
+Files, in `apps/Files/`, uses all of it. The interface has no function yet for what a file holds: see [Not there yet](#not-there-yet).
 
 An interface is a permission. The list in the manifest is everything the app can reach outside its own screen, and anyone can read it before running the app. Code that calls a class whose interface the manifest does not name is not loaded. Without its `Uses` line, Laps has this in place of its screen, where the last words name the function it was refused, `uptime` of `system`:
 
@@ -335,6 +358,7 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
+| Files | 90 KB |
 | an app with one LINQ query over an array | 90 KB |
 | an app with one call to `Regex.IsMatch` | 376 KB |
 
@@ -345,7 +369,7 @@ Part of .NET is not there, because a module has nothing under it but the system'
 | The time: `DateTime.Now`, `Environment.TickCount64`, `Stopwatch` | throws when it is called. Use `Phone.Uptime` |
 | A thread: `new Thread(...).Start()` | throws when it is called |
 | `Thread.Sleep` | a build error, `NW1009` |
-| The console and files: `Console.WriteLine`, `File.Exists` | throws when it is called. Use `App.Log` for a line in the log |
+| The console and files: `Console.WriteLine`, `File.Exists` | throws when it is called. Use `App.Log` for a line in the log, and `Storage` for the phone's folders |
 | Reflection that looks members up: `typeof(T).GetMethods()` | throws when it is called |
 | Unsafe code | a build error, `CS0227`: an app's project compiles with it off |
 
@@ -389,7 +413,8 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 - A list that scrolls, and a keyboard on the screen: a `TextBox` takes the keys of a keyboard on the dock.
 - The date and the time of day: an app has the up time only.
-- Files, the network and anything an app would keep between two boots: the system has no interface for them.
+- What a file holds: `Storage` lists a folder, makes one and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
+- The network: the system has no interface for it.
 - Work while another screen is shown: an app that is not on the screen waits.
 - Packages installed while the phone runs: an app is a part of the kernel's image.
 
@@ -414,3 +439,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
 | List what the phone runs | `Processes.All()` |
 | End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |
+| Read what the storage is ready for | `Storage.State` |
+| List a folder of the storage | `Storage.ReadFolder(path)` |
+| Make a folder | `Storage.CreateFolder(path)` |
+| Delete a file or an empty folder | `Storage.Delete(path)` |

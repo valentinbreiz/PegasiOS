@@ -68,7 +68,7 @@ What a driver has to talk to, from the Components page of the documentation.
 | 3 GB of RAM | `-m 3072M` |
 | 720x1440 panel (portrait) | virtio-gpu, `xres=720,yres=1440` |
 | Goodix touchscreen | virtio mouse: the pointer is the finger, a click is a tap |
-| 32 GB eMMC | a 32 GB sparse image on virtio-blk |
+| 32 GB eMMC | `emmc.img`, a 32 GB sparse image on virtio-blk, blank until Files sets it up |
 | serial console on the jack | PL011 UART on stdio |
 | U-Boot, device tree | EDK2 UEFI firmware, Limine, ACPI |
 | modem, Wi-Fi, Bluetooth, cameras, sensors, battery | absent |

@@ -158,6 +158,80 @@ interface processes {
   thread-count: func() -> u32;
 }
 
+/// The phone's storage: the folders and the files of its volume. A path names a place of the
+/// volume from its root, "/", with one "/" before each name ("/Documents/Notes"): an app has
+/// no name for anything outside the volume. A name is not empty, is not made of dots alone,
+/// has 255 characters at most and holds no "\" and no control character.
+interface storage {
+  /// What the storage is ready for.
+  enum storage-state {
+    /// A volume is there: its folders and its files can be read and changed.
+    ready,
+    /// The system found no disk.
+    no-disk,
+    /// The disk holds no partition, and nothing but zeros where a partition table or a volume
+    /// would say what it is: set-up makes a volume on it.
+    blank,
+    /// The disk holds something the phone does not read. It is left as it is.
+    unreadable,
+  }
+
+  /// What became of a request.
+  enum file-result {
+    done,
+    /// Nothing has that path, or the folder it would be in is not there.
+    not-found,
+    /// Something has that path already.
+    already-exists,
+    /// The folder still holds something.
+    not-empty,
+    /// The text is not a path of the volume, names its root where a root cannot be, or ends
+    /// with a name the volume does not keep as it is written.
+    bad-path,
+    /// The storage is not in the state the request needs: see state.
+    not-ready,
+    /// The volume or the disk refused.
+    failed,
+  }
+
+  /// What a folder holds under one name.
+  record folder-entry {
+    name: string,
+    /// A folder. A file otherwise.
+    folder: bool,
+    /// A file's size, in bytes. 0 for a folder.
+    size: u64,
+  }
+
+  /// What a folder holds.
+  record folder-listing {
+    /// done, or why there are no entries.
+    %result: file-result,
+    /// The entries, in the order the volume keeps them: 1024 at most.
+    entries: list<folder-entry>,
+    /// The folder holds more entries than are listed.
+    truncated: bool,
+  }
+
+  /// What the storage is ready for now.
+  state: func() -> storage-state;
+
+  /// Lays a volume on a blank disk, with the phone's folders in it. It answers not-ready for
+  /// a disk in any other state, which is left as it is.
+  set-up: func() -> file-result;
+
+  /// What a folder holds. It answers not-found for a path no folder has.
+  read-folder: func(path: string) -> folder-listing;
+
+  /// Makes an empty folder. The folder it goes in must be there. The phone's volume is FAT,
+  /// which keeps no name with one of " * : < > ? | in it, with a space at either end or with a
+  /// dot at the end: such a name is a bad-path.
+  create-folder: func(path: string) -> file-result;
+
+  /// Deletes a file, or a folder that holds nothing. The volume's root is a bad-path.
+  delete: func(path: string) -> file-result;
+}
+
 /// The WASM-4 consoles of the app's layout (wasm4.org), its Wasm4 elements. A console runs a
 /// cartridge, a file of the app's package: a game written for WASM-4, as its author built it.
 /// The system runs the cartridge beside the app, and the app is the console around it: it
@@ -184,6 +258,7 @@ world program {
   import system;
   import memory;
   import processes;
+  import storage;
   import wasm4;
 
   /// Called once, when the app is loaded: it fills its screen and asks for its events and

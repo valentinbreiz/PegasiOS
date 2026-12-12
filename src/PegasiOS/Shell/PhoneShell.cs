@@ -30,7 +30,7 @@ internal sealed class PhoneShell
     /// The folders under Resources/ of the phone's apps, in the order of their tiles. Every
     /// tile opens a package: the shell has no screen of its own but Home.
     /// </summary>
-    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager"];
+    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Files"];
 
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
@@ -58,17 +58,20 @@ internal sealed class PhoneShell
     /// <summary>The phone's processes: the shell, and each app whose code is loaded.</summary>
     public ProcessTable Processes { get; } = new();
 
-    /// <summary>What the kernel found of the machine, for the apps that ask the system.</summary>
-    public PhoneFacts Facts { get; }
+    /// <summary>
+    /// What the interfaces of the system work on, for the apps that ask for them: the
+    /// processes, what the kernel found of the machine, the phone's storage.
+    /// </summary>
+    public PhoneServices Services { get; }
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts)
+    public PhoneShell(Canvas canvas, PhoneFacts facts, IFileStore storage)
     {
         _canvas = canvas;
         Width = canvas.Width;
         Height = canvas.Height;
-        Facts = facts;
+        Services = new PhoneServices(Processes, facts, storage);
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
