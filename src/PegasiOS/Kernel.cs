@@ -9,8 +9,11 @@ using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
+using PegasiOS.Network;
+using PegasiOS.Packages;
 using PegasiOS.Shell;
 using PegasiOS.Storage;
+using PegasiOS.Wasm;
 using Sys = Cosmos.Kernel.System;
 
 namespace PegasiOS;
@@ -47,7 +50,14 @@ public class Kernel : Sys.Kernel
             // components and the shell's own take their frames from the shell's skin.
             Gui.Initialize(canvas, PCScreenFont.DefaultFont);
             ShellSkin.Load();
-            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), PhoneStorage.Open());
+
+            // The apps: the ones of the image, and the ones installed on the phone's storage.
+            // More come from the online repository, which nothing reaches before an app asks.
+            PhoneStorage storage = PhoneStorage.Open();
+            PhoneNetwork network = new();
+            PackageRepository repository = new(PackageRepository.DefaultUrl, network);
+            PackageManager packages = new(BuiltInPackages.Load(), storage, repository, WasmEngines.Create());
+            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), network, storage, packages);
 
             Log.WriteString("[PegasiOS] panel ");
             Log.WriteNumber(canvas.Width);

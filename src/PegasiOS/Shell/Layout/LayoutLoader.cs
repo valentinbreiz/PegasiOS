@@ -20,8 +20,15 @@ namespace PegasiOS.Shell.Layout;
 /// <list type="bullet">
 /// <item>Screen, the root: title, onBack (Back was pressed: the screen is left only when the
 /// app's code asks for it). Its elements are stacked top to bottom.</item>
-/// <item>Label: id, text, color ("text", the default, or "dim").</item>
-/// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal Stack.</item>
+/// <item>Page, elements of the screen that are shown together: id, title (what the top of the
+/// screen says while the page is shown: the screen's own title without it). A screen shows
+/// one of its pages at a time, the first of the file at the start, and the app's code shows
+/// another. It holds what a Screen holds, but a Page or a Dialog.</item>
+/// <item>Label: id, text, color ("text", the default, or "dim"), wrap ("true": a text longer
+/// than the screen is wide goes on several lines), fill ("true": it takes the height the
+/// screen has left, and what follows it sits at the bottom).</item>
+/// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal
+/// Stack. It can show how far what it started is.</item>
 /// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).</item>
 /// <item>ListBox, which a finger scrolls: id, rows (how many rows of one line it has room for, 4 by
 /// default) or fill ("true": it takes the height the screen has left), onChange (a tap selected
@@ -66,15 +73,61 @@ internal static class LayoutLoader
 
         foreach (NanoXMLNode element in screen.SubNodes)
         {
-            if (element.Name == "Dialog")
+            switch (element.Name)
             {
-                // Over the screen, and in no place among its elements.
-                BuildDialog(element, layout);
-                continue;
+                case "Dialog":
+                    // Over the screen, and in no place among its elements.
+                    BuildDialog(element, layout);
+                    break;
+                case "Page":
+                    layout.Nodes.Add(BuildPage(element, layout));
+                    break;
+                default:
+                    layout.Nodes.Add(BuildElement(element, layout));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>An element a Screen or a Page stacks: a Stack, or a component.</summary>
+    private static LayoutNode BuildElement(NanoXMLNode element, AppLayout layout)
+    {
+        return element.Name == "Stack" ? BuildStack(element, layout) : BuildComponent(element, layout, false);
+    }
+
+    private static StackNode BuildPage(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "title");
+        string id = Attribute(element, "id") ?? throw layout.Error("<Page> has no id: nothing could show it.");
+
+        // Its elements are stacked as the screen's are, and take the screen's place.
+        StackNode stack = new()
+        {
+            Spacing = DefaultSpacing,
+            HorizontalAlignment = Alignment.Stretch
+        };
+
+        LayoutPage page = layout.AddPage(stack, Attribute(element, "title"));
+        foreach (NanoXMLNode child in element.SubNodes)
+        {
+            if (child.Name is "Page" or "Dialog")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Page>: it is the screen's.");
             }
 
-            layout.Nodes.Add(element.Name == "Stack" ? BuildStack(element, layout) : BuildComponent(element, layout, false));
+            LayoutNode node = BuildElement(child, layout);
+            stack.Children.Add(node);
+
+            // A page with an element that fills takes the height the screen has left.
+            if (node.Height == LayoutNode.Star)
+            {
+                stack.Height = LayoutNode.Star;
+            }
         }
+
+        layout.ClosePage();
+        layout.Register(new PageElement(id, layout, page));
+        return stack;
     }
 
     private static StackNode BuildStack(NanoXMLNode element, AppLayout layout)
@@ -136,21 +189,35 @@ internal static class LayoutLoader
         }
     }
 
-    private static ControlNode BuildLabel(NanoXMLNode element, AppLayout layout)
+    private static LayoutNode BuildLabel(NanoXMLNode element, AppLayout layout)
     {
-        CheckAttributes(element, layout, "id", "text", "color");
+        CheckAttributes(element, layout, "id", "text", "color", "wrap", "fill");
 
-        Label label = new(Attribute(element, "text") ?? string.Empty, TextColor(element, layout), 0, 0);
+        string text = Attribute(element, "text") ?? string.Empty;
+        int columns = Flag(element, "wrap", layout) ? layout.ContentWidth / Gui.Font.Width : 0;
+        Label label = new(LabelElement.Lines(text, columns), TextColor(element, layout), 0, 0);
         ControlNode node = layout.AddComponent(label);
         node.HorizontalAlignment = Alignment.Start;
 
         string? id = Attribute(element, "id");
         if (id is not null)
         {
-            layout.Register(new LabelElement(id, label));
+            layout.Register(new LabelElement(id, label, text, columns));
         }
 
-        return node;
+        if (!Flag(element, "fill", layout))
+        {
+            return node;
+        }
+
+        // The label keeps the size of its text, at the top of the height the screen has left.
+        StackNode filler = new()
+        {
+            Height = LayoutNode.Star,
+            HorizontalAlignment = Alignment.Stretch
+        };
+        filler.Children.Add(node);
+        return filler;
     }
 
     private static ControlNode BuildButton(NanoXMLNode element, AppLayout layout, bool shares)
@@ -159,7 +226,7 @@ internal static class LayoutLoader
 
         string text = Attribute(element, "text") ?? string.Empty;
         int width = Gui.Font.MeasureString(text) + (ButtonPadding * 2);
-        TouchButton button = new(text, 0, 0, width, ButtonHeight)
+        ProgressButton button = new(text, 0, 0, width, ButtonHeight)
         {
             Click = layout.Handler(Attribute(element, "onClick"))
         };

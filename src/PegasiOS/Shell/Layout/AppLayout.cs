@@ -28,6 +28,15 @@ internal sealed class AppLayout : IAppView
     /// <summary>The components the app's code hid, which stay hidden when the screen comes back.</summary>
     private readonly List<Component> _hidden = [];
 
+    /// <summary>The pages of the layout, in the file's order. None for a screen whose elements are always shown.</summary>
+    private readonly List<LayoutPage> _pages = [];
+
+    /// <summary>The page the loader is building, whose elements the components it creates are of. Null outside a page.</summary>
+    private LayoutPage? _building;
+
+    /// <summary>The page shown: the first of the file until the app's code shows another. Null for a layout with no page.</summary>
+    private LayoutPage? _shownPage;
+
     private readonly Func<string, Wasm4Console> _loadCartridge;
 
     /// <summary>The layout's file, for a message.</summary>
@@ -38,6 +47,9 @@ internal sealed class AppLayout : IAppView
 
     /// <summary>The screen's title.</summary>
     public string Title { get; internal set; } = string.Empty;
+
+    /// <summary>What the top of the screen says now: the title of the page shown when it has one, the screen's otherwise.</summary>
+    public string ShownTitle => _shownPage?.Title ?? Title;
 
     /// <summary>The elements of the screen, top to bottom, for the screen's stack.</summary>
     public List<LayoutNode> Nodes { get; } = [];
@@ -103,6 +115,9 @@ internal sealed class AppLayout : IAppView
             }
 
             LayoutLoader.BuildScreen(root, layout);
+
+            // The first page is the one shown, and the components of the others are hidden.
+            layout.HideHidden();
             return layout;
         }
         catch
@@ -139,10 +154,12 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Shows or hides a component of the layout: the others take or leave its place.</summary>
+    /// <summary>
+    /// Shows or hides a component of the layout: the others take or leave its place. A component
+    /// of a page that is not the one shown shows with its page.
+    /// </summary>
     public void SetShown(Component component, bool shown)
     {
-        component.Visible = shown;
         if (shown)
         {
             _hidden.Remove(component);
@@ -151,14 +168,29 @@ internal sealed class AppLayout : IAppView
         {
             _hidden.Add(component);
         }
+
+        component.Visible = shown && IsOnShownPage(component);
+    }
+
+    /// <summary>Shows a page of the layout, in place of the one shown.</summary>
+    public void ShowPage(LayoutPage page)
+    {
+        _shownPage = page;
+        HideHidden();
     }
 
     /// <summary>
-    /// Hides again what the app's code hid. A screen that is shown shows every component it
-    /// holds: it calls this once it is.
+    /// Shows the page that is shown and hides the others, then hides again what the app's
+    /// code hid. A screen that is shown shows every component it holds: it calls this once it is.
     /// </summary>
     public void HideHidden()
     {
+        // A page's node shows or hides every component of the page.
+        for (int i = 0; i < _pages.Count; i++)
+        {
+            _pages[i].Node.Visible = ReferenceEquals(_pages[i], _shownPage);
+        }
+
         for (int i = 0; i < _hidden.Count; i++)
         {
             _hidden[i].Visible = false;
@@ -213,15 +245,51 @@ internal sealed class AppLayout : IAppView
     internal ControlNode AddComponent(Component component)
     {
         Components.Add(component);
+        _building?.Components.Add(component);
         ControlNode node = new(component);
         _controlNodes.Add(node);
         return node;
+    }
+
+    /// <summary>
+    /// Starts a page: the components the loader creates are its own until
+    /// <see cref="ClosePage"/>. The first page of a layout is the one shown.
+    /// </summary>
+    /// <param name="node">What places the page's elements.</param>
+    /// <param name="title">What the top of the screen says while the page is shown, null for the screen's own title.</param>
+    internal LayoutPage AddPage(StackNode node, string? title)
+    {
+        LayoutPage page = new(node, title);
+        _pages.Add(page);
+        _shownPage ??= page;
+        _building = page;
+        return page;
+    }
+
+    /// <summary>Ends the page the loader was building.</summary>
+    internal void ClosePage()
+    {
+        _building = null;
     }
 
     /// <summary>Takes a component the loader created and something else places: the row of a card.</summary>
     internal void AddPlacedComponent(Component component)
     {
         Components.Add(component);
+    }
+
+    /// <summary>Whether a component is of the page shown, or of no page.</summary>
+    private bool IsOnShownPage(Component component)
+    {
+        for (int i = 0; i < _pages.Count; i++)
+        {
+            if (_pages[i].Components.Contains(component))
+            {
+                return ReferenceEquals(_pages[i], _shownPage);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Makes an element reachable by its id.</summary>

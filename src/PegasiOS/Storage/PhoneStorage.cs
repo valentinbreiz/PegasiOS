@@ -54,6 +54,9 @@ internal sealed class PhoneStorage : IFileStore
     private const VfsMode FolderMode = VfsMode.OwnerRead | VfsMode.OwnerWrite | VfsMode.OwnerExecute
         | VfsMode.GroupRead | VfsMode.GroupExecute | VfsMode.OtherRead | VfsMode.OtherExecute;
 
+    /// <summary>What a file of the volume may be done with. FAT keeps none of it.</summary>
+    private const VfsMode FileMode = VfsMode.OwnerRead | VfsMode.OwnerWrite | VfsMode.GroupRead | VfsMode.OtherRead;
+
     /// <summary>
     /// What a name ends with while its entry is given a name that differs by its capitals
     /// only: FAT tells no two such names apart, so the entry goes by this one in between.
@@ -339,6 +342,126 @@ internal sealed class PhoneStorage : IFileStore
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
             return Refused("rename", path, ex);
+        }
+    }
+
+    public FileResult ReadFile(string path, int maxBytes, out byte[] bytes)
+    {
+        bytes = [];
+        if (State != StorageState.Ready)
+        {
+            return FileResult.NotReady;
+        }
+
+        try
+        {
+            string full = FullPath(path);
+            if (!VfsManager.TryStat(full, out VfsStat stat) || stat.IsDirectory)
+            {
+                return FileResult.NotFound;
+            }
+
+            if (stat.Size > (ulong)maxBytes || !VfsManager.TryOpenFile(full, out IVfsFileHandle? opened))
+            {
+                return FileResult.Failed;
+            }
+
+            // A read gives what it can: the file is read until all of it came, or nothing more does.
+            byte[] read = new byte[(int)stat.Size];
+            int total = 0;
+            using (IVfsFileHandle file = opened)
+            {
+                while (total < read.Length)
+                {
+                    long count = file.Read(read.AsSpan(total));
+                    if (count <= 0)
+                    {
+                        break;
+                    }
+
+                    total += (int)count;
+                }
+            }
+
+            if (total != read.Length)
+            {
+                return FileResult.Failed;
+            }
+
+            bytes = read;
+            return FileResult.Done;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            return Refused("read", path, ex);
+        }
+    }
+
+    public FileResult WriteFile(string path, ReadOnlySpan<byte> bytes)
+    {
+        if (State != StorageState.Ready)
+        {
+            return FileResult.NotReady;
+        }
+
+        if (path == FilePath.Root)
+        {
+            return FileResult.BadPath;
+        }
+
+        try
+        {
+            // The driver writes any name: the ones FAT does not keep are refused here.
+            if (!IsFatName(FilePath.Name(path)))
+            {
+                return FileResult.BadPath;
+            }
+
+            if (!VfsManager.TryStat(FullPath(FilePath.Parent(path)), out VfsStat parent) || !parent.IsDirectory)
+            {
+                return FileResult.NotFound;
+            }
+
+            string full = FullPath(path);
+            if (VfsManager.TryStat(full, out VfsStat existing))
+            {
+                if (existing.IsDirectory)
+                {
+                    return FileResult.AlreadyExists;
+                }
+
+                // The file that was there goes whole: its clusters are not written over.
+                if (!VfsManager.TryUnlink(full))
+                {
+                    return FileResult.Failed;
+                }
+            }
+
+            if (!VfsManager.TryCreateFile(full, FileMode) || !VfsManager.TryOpenFile(full, out IVfsFileHandle? opened))
+            {
+                return FileResult.Failed;
+            }
+
+            long written;
+            bool flushed;
+            using (IVfsFileHandle file = opened)
+            {
+                written = file.Write(bytes);
+                flushed = file.TryFlush();
+            }
+
+            if (written == bytes.Length && flushed)
+            {
+                return FileResult.Done;
+            }
+
+            // The volume ran out of room: no part of a file is left for the whole of it.
+            VfsManager.TryUnlink(full);
+            return FileResult.Failed;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            return Refused("write", path, ex);
         }
     }
 

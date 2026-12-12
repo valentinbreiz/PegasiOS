@@ -74,7 +74,7 @@ internal sealed class WasmApp
     /// The phone's parts come in one object, so that every argument is in a register. With
     /// <c>this</c>, a ninth argument goes on the stack, and on ARM64 Cosmos returns to address
     /// 0 from a method that makes such a call and catches an exception, as the screen that
-    /// loads an app does. docs/app-architecture.md, "On Cosmos 3.0.97", has what was measured.
+    /// loads an app does. docs/app-architecture.md, "On Cosmos 3.0.101", has what was measured.
     /// </remarks>
     public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, PhoneServices services, Action<string> log)
     {

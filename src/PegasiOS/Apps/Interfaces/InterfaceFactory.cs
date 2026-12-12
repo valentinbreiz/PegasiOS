@@ -31,13 +31,15 @@ internal static class InterfaceFactory
         switch (name)
         {
             case SystemInterface.Name:
-                return SystemInterface.Create(services.Facts, Uptime, writer);
+                return SystemInterface.Create(services.Facts, services.Network, Uptime, writer);
             case MemoryInterface.Name:
                 return MemoryInterface.Create();
             case ProcessesInterface.Name:
                 return ProcessesInterface.Create(services.Processes, Clock, CountThreads, writer);
             case StorageInterface.Name:
                 return StorageInterface.Create(services.Storage, writer);
+            case PackagesInterface.Name:
+                return PackagesInterface.Create(services.Packages, writer, element, services.ShowFrame);
             case Wasm4Interface.Name:
                 return Wasm4Interface.Create(element);
             default:

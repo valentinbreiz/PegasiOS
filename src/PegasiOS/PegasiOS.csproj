@@ -29,6 +29,12 @@
     <PackageReference Include="WACS" Version="$(PegasiWacsVersion)" />
   </ItemGroup>
 
+  <!-- What the phone downloads its packages with (src/PegasiOS/Network): Cosmos's HTTP client,
+       with TLS and the roots a server's certificate is checked against, from nuget.org. -->
+  <ItemGroup>
+    <PackageReference Include="Cosmos.Network.Http" Version="3.0.0" />
+  </ItemGroup>
+
   <!-- Every embedded file named *.wasm is validated here, on the machine that builds, by the
        kernel's own engine (src/PegasiOS.WasmValidator compiles src/PegasiOS/Wasm for it). A
        module that is not valid stops the build. So the kernel loads such a file without

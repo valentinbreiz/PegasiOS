@@ -2,11 +2,14 @@
 # Boots the PegasiOS ISO in a QEMU virtual machine sized like the
 # PinePhone Beta Edition with Convergence Package (docs/pinephone.md).
 #
-#   scripts/run-pinephone.sh [--headless] [--iso PATH] [--emmc PATH] [--serial SPEC] [-- extra QEMU args]
+#   scripts/run-pinephone.sh [--headless] [--offline] [--iso PATH] [--emmc PATH] [--serial SPEC] [-- extra QEMU args]
 #
 # --serial takes a QEMU character device (default stdio, e.g. file:uart.log).
 # --emmc takes the image of the phone's disk (default emmc.img, in the repository). It is
-# created blank when it is not there: 32 GB with nothing on it, which the Files app sets up.
+# created blank when it is not there: 32 GB with nothing on it, which the Store sets up
+# before it installs its first app, or the Files app.
+# --offline boots with no network device, as the phone itself is today: the kernel has no
+# driver for its Wi-Fi or its modem.
 #
 # QEMU has no Allwinner A64 machine, so this is the generic ARM64 `virt`
 # machine given the phone's shape, not an emulation of its chips:
@@ -18,6 +21,11 @@
 #   capacitive touchscreen             virtio mouse (a click is a tap)
 #   32 GB eMMC                         32 GB sparse image on virtio-blk
 #   serial console (headphone jack)    PL011 on stdio
+#   Wi-Fi, modem (no driver yet)       virtio-net behind QEMU's own NAT
+#
+# The network is what the VM has and the phone does not yet: the Store reaches the online
+# repository of apps through it. The guest gets an address from QEMU, and reaches what this
+# machine reaches; nothing outside reaches the guest.
 #
 # The ramfb device is only there for the firmware and Limine, which need a
 # linear framebuffer to boot; the kernel draws on the virtio-gpu panel. It is
@@ -29,11 +37,13 @@ ISO="$ROOT/output-arm64/PegasiOS.iso"
 EMMC="$ROOT/emmc.img"
 SERIAL="stdio"
 HEADLESS=0
+OFFLINE=0
 EXTRA=()
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --headless) HEADLESS=1 ;;
+        --offline) OFFLINE=1 ;;
         --iso) ISO="$2"; shift ;;
         --emmc) EMMC="$2"; shift ;;
         --serial) SERIAL="$2"; shift ;;
@@ -68,6 +78,11 @@ if [ "$HEADLESS" = 1 ]; then
     DISPLAY_ARGS=(-display none)
 fi
 
+NETWORK_ARGS=(-netdev user,id=net0 -device virtio-net-device,netdev=net0)
+if [ "$OFFLINE" = 1 ]; then
+    NETWORK_ARGS=(-nic none)
+fi
+
 exec "$QEMU" \
     -M virt,highmem=off \
     -cpu cortex-a53 -smp 4 -m 3072M \
@@ -81,7 +96,7 @@ exec "$QEMU" \
     -device virtio-blk-device,drive=emmc \
     -device virtio-keyboard-device \
     -device virtio-mouse-device \
-    -nic none \
+    "${NETWORK_ARGS[@]}" \
     -boot d -no-reboot \
     -serial "$SERIAL" \
     "${DISPLAY_ARGS[@]}" \

@@ -3,13 +3,14 @@
 using System;
 using PegasiOS.Apps.Abi;
 using PegasiOS.Hardware;
+using PegasiOS.Network;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Interfaces;
 
 /// <summary>
-/// The "system" interface: what any app may know of the phone it runs on. Its clock, and what
-/// the kernel found of the machine when it started.
+/// The "system" interface: what any app may know of the phone it runs on. Its clock, what the
+/// kernel found of the machine when it started, and how its network is set.
 /// </summary>
 internal static class SystemInterface
 {
@@ -25,10 +26,21 @@ internal static class SystemInterface
     private const int DiskNameOffset = 0;
     private const int DiskMegabytesOffset = 8;
 
+    // A network: device, MAC address, address, subnet mask, gateway, DNS server, each a text
+    // (an address and a length).
+    private const int NetworkDeviceOffset = 0;
+    private const int NetworkMacAddressOffset = 8;
+    private const int NetworkAddressOffset = 16;
+    private const int NetworkSubnetMaskOffset = 24;
+    private const int NetworkGatewayOffset = 32;
+    private const int NetworkDnsServerOffset = 40;
+    private const int NetworkSize = 48;
+
     /// <param name="facts">What the kernel found of the machine.</param>
+    /// <param name="network">The phone's network, for how it is set.</param>
     /// <param name="uptime">Milliseconds since the kernel started.</param>
     /// <param name="writer">Writes what a function returns into the app's memory.</param>
-    public static WasmImports Create(PhoneFacts facts, Func<long> uptime, AppWriter writer)
+    public static WasmImports Create(PhoneFacts facts, INetwork network, Func<long> uptime, AppWriter writer)
     {
         WasmImports imports = new(AppAbi.Interface(Name));
 
@@ -46,6 +58,10 @@ internal static class SystemInterface
         // at "result".
         imports.AddAction("pointer", 1, (memory, arguments) => WriteText(writer, arguments[0], facts.Pointer, "system.pointer"));
         imports.AddAction("kernel", 1, (memory, arguments) => WriteText(writer, arguments[0], facts.Kernel, "system.kernel"));
+
+        // network(result): the record is written at "result". It is read when the app asks,
+        // and the phone may wait for a DHCP server the first time.
+        imports.AddAction("network", 1, (memory, arguments) => WriteNetwork(network, writer, arguments[0]));
         return imports;
     }
 
@@ -65,6 +81,23 @@ internal static class SystemInterface
 
         writer.WriteText(result + DiskNameOffset, facts.Disk, Function);
         writer.WriteInt32(result + DiskMegabytesOffset, facts.DiskMegabytes, Function);
+        return 0;
+    }
+
+    private static int WriteNetwork(INetwork network, AppWriter writer, int result)
+    {
+        const string Function = "system.network";
+
+        // Before the network is asked anything: an app whose record has no room gets nothing.
+        writer.Require(result, NetworkSize, Function);
+
+        NetworkConfiguration configuration = network.ReadConfiguration();
+        writer.WriteText(result + NetworkDeviceOffset, configuration.Device, Function);
+        writer.WriteText(result + NetworkMacAddressOffset, configuration.MacAddress, Function);
+        writer.WriteText(result + NetworkAddressOffset, configuration.Address, Function);
+        writer.WriteText(result + NetworkSubnetMaskOffset, configuration.SubnetMask, Function);
+        writer.WriteText(result + NetworkGatewayOffset, configuration.Gateway, Function);
+        writer.WriteText(result + NetworkDnsServerOffset, configuration.DnsServer, Function);
         return 0;
     }
 

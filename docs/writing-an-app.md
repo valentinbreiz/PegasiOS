@@ -1,6 +1,6 @@
 # Writing an app in C#
 
-The sources of an app for PegasiOS are four files in a folder: a project, a manifest, a layout and code in C#. This page says what building one needs, writes one from an empty folder, builds it, puts it on the home screen and opens it in the virtual machine. Then it goes through what the code has to work with: how it is called, the screen, the system's interfaces, what there is of .NET, what stops an app, and what is not there yet.
+The sources of an app for PegasiOS are four files in a folder: a project, a manifest, a layout and code in C#. This page says what building one needs, writes one from an empty folder, builds it, puts it on the home screen and opens it in the virtual machine, and says how an app gets to the Store. Then it goes through what the code has to work with: how it is called, the screen, the system's interfaces, what there is of .NET, what stops an app, and what is not there yet.
 
 [How an app runs](app-architecture.md) is the same subject seen from the kernel: what happens to the package between the build and a tap.
 
@@ -53,11 +53,11 @@ The manifest names the app, its two other files and the interfaces of the system
 
 | Attribute | What it is |
 |---|---|
-| `name` | the app's name, which its lines in the log start with |
+| `name` | the app's name, which its lines in the log start with, and the name of its package in a repository: letters and digits, 64 at most |
 | `displayName` | the name under its tile on the home screen. The `name` when it is left out |
 | `layout` | the layout's file |
 | `main` | the file of the code. `make apps` always writes `main.wasm`, which is also the default |
-| `version`, `author`, `description` | for a package manager, which the phone does not have yet: nothing reads them |
+| `version`, `author`, `description` | what the Store shows of the package. The Store offers an update when the repository's `version` is not the one installed |
 
 Each `Uses` element asks for one interface of the system. Laps reads the up time, which is in `system`. [The system's interfaces](#the-systems-interfaces) lists them.
 
@@ -181,24 +181,26 @@ internal static class Program
 
 ## Build it and open it
 
-`make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package where the kernel embeds it, `src/PegasiOS/Resources/Apps/<Name>/`. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last one, for the notices of what the modules carry:
-
-```
-About: main.wasm 35113 bytes, About.xml main.wasm package.xml
-CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
-Files: main.wasm 111568 bytes, Files.xml main.wasm package.xml
-Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
-TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
-NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
-```
-
-The shell gives a tile to each package it is told of, and has no other: the phone's own apps are in that list too. Add the package's folder to it, in `src/PegasiOS/Shell/PhoneShell.cs`:
+An app gets on a phone in one of two ways. The phone comes with the packages of the kernel's image, and the Store installs every other from an online repository. To try an app, put it in the image: add its package's folder to the image's list, in `src/PegasiOS/Packages/BuiltInPackages.cs`:
 
 ```csharp
-private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Files", "Apps/Laps"];
+private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Laps"];
 ```
 
-`make run` builds the kernel and boots it. The Laps tile comes after Files. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
+`make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package: under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds, for an app that line names, and under `packages/<Name>/` for the others. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last two, for the notices of what the modules carry:
+
+```
+src/PegasiOS/Resources/Apps/About: main.wasm 36676 bytes, About.xml main.wasm package.xml
+packages/CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
+packages/Files: main.wasm 111568 bytes, Files.xml main.wasm package.xml
+src/PegasiOS/Resources/Apps/Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
+src/PegasiOS/Resources/Apps/Store: main.wasm 66762 bytes, main.wasm package.xml Store.xml
+packages/TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
+packages/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
+src/PegasiOS/Resources/Apps/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
+```
+
+`make run` builds the kernel and boots it. The Laps tile comes after the Store's. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
 
 ```
 [PegasiOS] screen Laps
@@ -214,10 +216,20 @@ The kernel's own build compiles no app: the built package is a part of the repos
 `scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-76 sleep=0.4 tap sleep=4 \
-    move=-174,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+python3 -I scripts/vm-drive.py --out out sleep=1 move=248,-272 sleep=0.4 tap sleep=4 \
+    move=-422,372 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
     move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
 ```
+
+### An app for the Store
+
+An app the phone does not come with is left out of `BuiltInPackages.cs`. `make apps` then writes its package under `packages/Laps/`, and `scripts/publish-apps.sh` publishes what is under `packages/`:
+
+```bash
+scripts/publish-apps.sh <destination> <base-url>
+```
+
+The destination is a folder, or an rsync target, that a web server serves at the base address. The script zips each package to `packages/<Name>.pkg` there and writes `repository.json`, the list, from the manifests. The Store reads the list of the one repository whose address is in the kernel (`DefaultUrl`, in `src/PegasiOS/Packages/PackageRepository.cs`), shows each app with what its manifest says, and installs one on the phone's storage. Before it does, it tells the phone's owner what the app can reach: the interfaces the manifest asks for, in a few words each. [Packages and the Store](app-architecture.md#packages-and-the-store) has what the kernel checks of a package on its way in.
 
 ## How the code runs
 
@@ -242,7 +254,8 @@ A layout is a `Screen` whose elements are stacked from top to bottom:
 | Element | Attributes | Event | What the code does with it |
 |---|---|---|---|
 | `Screen`, the root | `title` | `onBack` | `App.Leave()` |
-| `Label` | `id`, `text`, `color` (`text` or `dim`) | | `SetText` |
+| `Page`, of elements of the screen | `id`, `title` (what the top of the screen says while the page is shown) | | `Show`, and `SetText`, which sets its title |
+| `Label` | `id`, `text`, `color` (`text` or `dim`), `wrap` (`true`: a long text goes on several lines), `fill` (`true`: it takes the height the screen has left) | | `SetText` |
 | `Button` | `id`, `text` | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
@@ -261,7 +274,7 @@ The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`: see
 
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
-- `SetText(text)` sets what a `Label`, a `Button` or a `Command` says, the value of a `Row`, the text a `TextField` holds, what a `Dialog` says under its title, or what a `ListBox` says while it has no row.
+- `SetText(text)` sets what a `Label`, a `Button` or a `Command` says, the value of a `Row`, the text a `TextField` holds, what a `Dialog` says under its title, what a `ListBox` says while it has no row, or the title of a `Page`.
 - `GetText()` gives the same text back as it is now: in a `TextField`, what was typed.
 - `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right. [A list](#a-list) has the rows with a picture, the marks and the rest.
 - `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
@@ -279,7 +292,7 @@ Not loaded: Laps.xml: <Button> has no attribute 'onclick'.
 
 A `ListBox` has room for `rows` rows of one line, or takes the height the screen has left with `fill="true"`. A finger scrolls it: the rows follow the finger and go on a little after it lifts, and a thumb on the right says where the list is.
 
-`SetItems` gives rows of one line. `SetRows` gives each row what a `ListRow` has: one of the system's pictures (a `RowIcon`: `Folder`, `File`, `Document`, `Music`, `Picture`, `Text`, `Video`, or `None`), a title, a note under it and a detail on the right. An empty text leaves its place empty.
+`SetItems` gives rows of one line. `SetRows` gives each row what a `ListRow` has: one of the system's pictures (a `RowIcon`: `Folder`, `File`, `Document`, `Music`, `Picture`, `Text`, `Video`, `App`, or `None`), a title, a note under it and a detail on the right. An empty text leaves its place empty.
 
 ```csharp
 s_list.SetRows(
@@ -340,7 +353,7 @@ App.On("more", () =>
 
 ### A bar of commands
 
-A `CommandBar` is a row of one to five `Command` elements, each a picture over a word. Put it last, under a list that fills the screen, and it is at the bottom, where a thumb reaches. The pictures are the system's: `new-folder`, `select`, `select-all`, `sort`, `rename`, `delete`, `cancel` and `set-up`.
+A `CommandBar` is a row of one to five `Command` elements, each a picture over a word. Put it last, under a list that fills the screen, and it is at the bottom, where a thumb reaches. The pictures are the system's: `new-folder`, `select`, `select-all`, `sort`, `rename`, `delete`, `cancel`, `set-up` and `refresh`.
 
 ```xml
 <CommandBar id="bar">
@@ -350,6 +363,35 @@ A `CommandBar` is a row of one to five `Command` elements, each a picture over a
 ```
 
 `Enabled = false` dims a command, which then does not answer a tap. A screen can have several bars and show one at a time: a bar with `hidden="true"` is not shown until the code calls `Show()`, and `Hide()` gives its place to the other elements.
+
+### Pages
+
+A screen can have several pages and show one at a time: a list, and what a row of it opens. A `Page` holds elements as a `Screen` does. The first page of the file is the one shown when the app starts, and `Show()` on another puts it in its place. A page with a `title` has it at the top of the screen while it is shown, in place of the screen's, and `SetText` changes it. An element that is in no page shows with every page.
+
+```xml
+<Screen title="Notes" onBack="back">
+  <Page id="notes">
+    <ListBox id="list" fill="true" onTap="open" />
+  </Page>
+  <Page id="note" title="Note">
+    <Label id="text" wrap="true" fill="true" />
+    <CommandBar>
+      <Command icon="delete" text="Delete" onClick="delete" />
+    </CommandBar>
+  </Page>
+</Screen>
+```
+
+```csharp
+App.On("open", () =>
+{
+    s_note.SetText(s_titles[s_list.SelectedIndex]);
+    s_text.SetText(s_texts[s_list.SelectedIndex]);
+    s_note.Show();
+});
+```
+
+A `Label` with `wrap="true"` puts a text longer than the screen is wide on several lines, twelve at most. One with `fill="true"` takes the height the screen has left, as a list does: the bar after it is at the bottom. A page is not hidden: another is shown, and [Back](#back) is the place to show the first one again.
 
 ### A dialog
 
@@ -417,14 +459,19 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)`, `Leave()` |
 | `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
-| `Phone` | `system` | `Uptime`, milliseconds since the phone started, and what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel` |
+| `Phone` | `system` | `Uptime`, milliseconds since the phone started, what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel`, and `Network`, how the phone's network is set now |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
 | `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path, order, first, count)`, `CreateFolder(path)`, `Rename(path, name)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
+| `Packages` | `packages` | the apps the online repository offers and the ones the phone has: `Repository`, `Refresh()`, `All()`, and `Install(name, button)`, `Remove(name)` and `Open(name)` |
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
 
-`Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger. About, in `apps/About/`, reads all of them.
+`Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger.
+
+`Phone.Network` is a `NetworkInfo`, six texts: the network `Device` and its `MacAddress`, and the `Address`, the `SubnetMask`, the `Gateway` and the `DnsServer` the phone has. A text is empty for what the phone does not have: all six with no network device, the last four while the phone has no address. It is read when the app asks, not when the phone started. The phone takes its address from a DHCP server the first time something needs it, so the first read asks the server when nothing was downloaded before, and the phone waits for its two answers, five seconds each at most. A later read waits for nothing. About, in `apps/About/`, reads all of `Phone` but the up time.
+
+`Packages.All()` gives an array of `PackageInfo`: `Name`, `DisplayName`, `Description`, `Author`, `Version` (the one the repository offers), `InstalledVersion`, `State` (`Available`, `Installed` or `BuiltIn`), `Size` in bytes and `Uses`, the interfaces the package asks for. `Refresh`, `Install`, `Remove` and `Open` answer a `PackageResult`: `Done`, `NoNetwork`, `Unreachable`, `Invalid`, `NotFound`, `PartOfSystem`, `NoStorage` or `Failed`. `Refresh` and `Install` download, and the phone waits until they return: say on the screen what is about to happen, return, and do it from a timer. While it reads the list the phone draws nothing. An install takes seconds, and `Install` takes a `Button` of the layout with the name: the system fills it from the left as the install goes, and the button takes no tap until it is over. The Store, in `apps/Store/`, uses all of it. An app with this interface installs and removes apps: the Store's dialog says so of any package that asks for it.
 
 `Storage` is the phone's volume. A path names a place of it from its root, `/`, with one `/` before each name: `/Documents/Notes`. This writes the first hundred entries of a folder in the log, then how many of them there are:
 
@@ -474,7 +521,7 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | App | Module |
 |---|---|
 | one that sets a text and writes a line in the log | 19 KB |
-| About | 35 KB |
+| About | 37 KB |
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
@@ -534,9 +581,8 @@ The other limits are far from what a screen needs, and going past one stops the 
 - The keyboard on the screen anywhere but in a dialog's field.
 - The date and the time of day: an app has the up time only.
 - What a file holds: `Storage` lists a folder, makes one, renames and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
-- The network: the system has no interface for it.
+- The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and gives an app nothing else of it. An app opens no connection.
 - Work while another screen is shown: an app that is not on the screen waits.
-- Packages installed while the phone runs: an app is a part of the kernel's image.
 
 ## Summary
 
@@ -550,6 +596,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Read or set the selected row | `element.SelectedIndex` |
 | Mark rows of a list, and read the ones marked | `element.Marking`, `element.SetMark(row, marked)`, `element.GetMarks()` |
 | Show or hide a bar of commands, open or close a dialog | `element.Show()`, `element.Hide()` |
+| Show another page of the screen | `element.Show()` |
 | Dim a command | `element.Enabled = false` |
 | Leave the app's screen | `App.Leave()` |
 | Answer an event of the layout | `App.On("name", action)` |
@@ -559,6 +606,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Run frames of a cartridge | `element.RunFrames(frames, buttons)` |
 | Read the up time | `Phone.Uptime` |
 | Read what the system found of the machine | `Phone.Panel`, `Phone.Cores`, `Phone.Ram`, `Phone.Disk`, `Phone.Pointer`, `Phone.Kernel` |
+| Read how the network is set | `Phone.Network` |
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
 | List what the phone runs | `Processes.All()` |
 | End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |
@@ -567,3 +615,5 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Make a folder | `Storage.CreateFolder(path)` |
 | Rename a file or a folder | `Storage.Rename(path, name)` |
 | Delete a file, or a folder with all it holds | `Storage.Delete(path)` |
+| Read the repository's list, and list the apps | `Packages.Refresh()`, `Packages.All()` |
+| Install an app, with how far the install is on a button, remove one, show one | `Packages.Install(name, button)`, `Packages.Remove(name)`, `Packages.Open(name)` |

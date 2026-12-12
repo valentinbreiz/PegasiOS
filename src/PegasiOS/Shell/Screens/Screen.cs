@@ -73,9 +73,12 @@ internal abstract class Screen : Container
     }
 
     /// <summary>Adds the screen's title, in large letters, at the top.</summary>
-    protected void AddTitle(string title)
+    /// <returns>The title, for a screen that changes what it says.</returns>
+    protected ScaledLabel AddTitle(string title)
     {
-        Add(new ScaledLabel(title, Palette.Text, TitleScale, 0, 0), Alignment.Start);
+        ScaledLabel label = new(title, Palette.Text, TitleScale, 0, 0);
+        Add(label, Alignment.Start);
+        return label;
     }
 
     /// <summary>

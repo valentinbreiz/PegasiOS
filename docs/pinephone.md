@@ -60,7 +60,7 @@ What a driver has to talk to, from the Components page of the documentation.
 
 ## The virtual machine
 
-`scripts/run-pinephone.sh` boots PegasiOS in QEMU. QEMU has no Allwinner A64 machine (its Allwinner boards, `cubieboard`, `orangepi-pc` and `bpim2u`, are 32-bit), so the VM is the generic ARM64 `virt` machine given the shape of the phone. It has the phone's CPU model, core count, memory, panel size and storage size. It does not have its chips.
+`scripts/run-pinephone.sh` boots PegasiOS in QEMU. QEMU has no Allwinner A64 machine (its Allwinner boards, `cubieboard`, `orangepi-pc` and `bpim2u`, are 32-bit), so the VM is the generic ARM64 `virt` machine given the shape of the phone. It has the phone's CPU model, core count, memory, panel size and storage size. It does not have its chips. It has one thing the kernel cannot use on the phone yet: a network.
 
 | PinePhone | Virtual machine |
 |---|---|
@@ -68,18 +68,25 @@ What a driver has to talk to, from the Components page of the documentation.
 | 3 GB of RAM | `-m 3072M` |
 | 720x1440 panel (portrait) | virtio-gpu, `xres=720,yres=1440` |
 | Goodix touchscreen | virtio mouse: the pointer is the finger, a click is a tap |
-| 32 GB eMMC | `emmc.img`, a 32 GB sparse image on virtio-blk, blank until Files sets it up |
+| 32 GB eMMC | `emmc.img`, a 32 GB sparse image on virtio-blk, blank until the Store or Files sets it up |
 | serial console on the jack | PL011 UART on stdio |
 | U-Boot, device tree | EDK2 UEFI firmware, Limine, ACPI |
-| modem, Wi-Fi, Bluetooth, cameras, sensors, battery | absent |
+| Wi-Fi, modem | no radio: a virtio-net device behind QEMU's own NAT, which the Store reaches the online repository of apps through. `--offline` boots without it |
+| Bluetooth, cameras, sensors, battery | absent |
 
-What the About app reports on this VM (Cosmos 3.0.97):
+<p align="center">
+  <img src="images/about-app.png" alt="About running in PegasiOS" width="320"><br>
+  <sub>About, in the PinePhone virtual machine: what the kernel found of the machine, and how its network is set.</sub>
+</p>
+
+What the About app reports on this VM (Cosmos 3.0.101):
 
 - Display: `720x1440 virtio-gpu`.
-- CPU: one core online. Cosmos 3.0.97 counts a single CPU on ARM64 (`ARM64PlatformInitializer.GetCpuCount` returns 1), so the three others are never started.
-- Memory: 2780 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
+- CPU: one core online. Cosmos 3.0.101 counts a single CPU on ARM64 (`ARM64PlatformInitializer.GetCpuCount` returns 1), so the three others are never started.
+- Memory: 2766 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
 - Storage: `vblk0`, 32 GB.
 - Touch: `virtio-mouse`. Cosmos's pointer manager takes the buttons of an absolute device and not its position (`MouseManager.HandleAbsolute`), so a tablet or a touch device would not move the pointer: the VM uses a relative mouse.
+- Network: `virtio-net`, with the hardware address QEMU gives its device, `52:54:00:12:34:56`, and what QEMU's own DHCP server leases it: the IP address `10.0.2.15`, the subnet mask `255.255.255.0`, the gateway `10.0.2.2` and the DNS server `10.0.2.3`. The phone asks for that lease the first time something needs the network, which is About when nothing was downloaded before it was opened. With `--offline` the six rows read `none`.
 
 ## What the real phone needs
 
@@ -90,4 +97,5 @@ None of this is started. The VM proves the kernel, the shell and its components,
 - the display pipeline of the A64 (display engine, MIPI DSI) and the XBD599 panel;
 - an I2C driver and the Goodix GT917S on top of it;
 - the A64 MMC controller for the eMMC and the microSD card;
-- the AXP803 for power, the battery level and the power button.
+- the AXP803 for power, the battery level and the power button;
+- a network: the RTL8723CS for Wi-Fi, or the modem. Without one the Store has no repository to read, and the phone has About and the Store for apps.

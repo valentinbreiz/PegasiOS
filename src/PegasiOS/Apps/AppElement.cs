@@ -12,6 +12,9 @@ namespace PegasiOS.Apps;
 /// </summary>
 internal abstract class AppElement
 {
+    /// <summary>The progress of a button that shows none.</summary>
+    public const int NoProgress = -1;
+
     /// <summary>The id the layout file gives the element.</summary>
     public string Id { get; }
 
@@ -116,6 +119,15 @@ internal abstract class AppElement
     public virtual void SetEnabled(bool enabled)
     {
         throw Missing("enabled state");
+    }
+
+    /// <summary>
+    /// Shows on a button how far what it started is, in hundredths: the button fills from its
+    /// left, and takes no tap meanwhile. <see cref="NoProgress"/> gives the button back.
+    /// </summary>
+    public virtual void SetProgress(int hundredths)
+    {
+        throw Missing("progress");
     }
 
     /// <summary>

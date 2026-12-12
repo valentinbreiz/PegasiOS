@@ -1,6 +1,9 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
+using System;
 using PegasiOS.Hardware;
+using PegasiOS.Network;
+using PegasiOS.Packages;
 using PegasiOS.Processes;
 using PegasiOS.Storage;
 
@@ -8,9 +11,10 @@ namespace PegasiOS.Apps.Interfaces;
 
 /// <summary>
 /// What of the phone the system's interfaces work on: its processes, what the kernel found of
-/// the machine, its storage. The shell has one, and the interfaces of every app are made over
-/// it. An app never holds it: an interface hands out what its own functions give, to an app
-/// whose manifest names it.
+/// the machine, its network, its storage, its packages, and its screen for a function the
+/// phone waits in.
+/// The shell has one, and the interfaces of every app are made over it. An app never holds
+/// it: an interface hands out what its own functions give, to an app whose manifest names it.
 /// </summary>
 internal sealed class PhoneServices
 {
@@ -20,13 +24,29 @@ internal sealed class PhoneServices
     /// <summary>What the kernel found of the machine.</summary>
     public PhoneFacts Facts { get; }
 
+    /// <summary>The phone's network, for how it is set.</summary>
+    public INetwork Network { get; }
+
     /// <summary>The phone's storage.</summary>
     public IFileStore Storage { get; }
 
-    public PhoneServices(ProcessTable processes, PhoneFacts facts, IFileStore storage)
+    /// <summary>The phone's packages, and the repository more come from.</summary>
+    public IPackageManager Packages { get; }
+
+    /// <summary>
+    /// Puts the screen on the panel as it is now. The kernel has one loop, which draws
+    /// nothing while a function of the system runs: one that takes seconds calls this to show
+    /// how far it is.
+    /// </summary>
+    public Action ShowFrame { get; }
+
+    public PhoneServices(ProcessTable processes, PhoneFacts facts, INetwork network, IFileStore storage, IPackageManager packages, Action showFrame)
     {
         Processes = processes;
         Facts = facts;
+        Network = network;
         Storage = storage;
+        Packages = packages;
+        ShowFrame = showFrame;
     }
 }

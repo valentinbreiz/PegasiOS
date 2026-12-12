@@ -7,8 +7,11 @@ using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
+using PegasiOS.Apps;
 using PegasiOS.Apps.Interfaces;
 using PegasiOS.Hardware;
+using PegasiOS.Network;
+using PegasiOS.Packages;
 using PegasiOS.Processes;
 using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Screens;
@@ -21,6 +24,16 @@ namespace PegasiOS.Shell;
 /// component of the UI kit, and the history of screens Back walks. The kernel calls Update once
 /// per pass and Draw when Update says the picture changed. The shell also keeps the phone's
 /// processes, and counts for each app the time the screen shown takes.
+/// <para>
+/// A function of the system that takes seconds (an install) keeps the loop waiting: it has
+/// the shell put the screen on the panel itself, with <see cref="ShowFrame"/>, to show how
+/// far it is.
+/// </para>
+/// <para>
+/// Every tile opens a package: the shell has no screen of its own but Home. A package the
+/// phone gets or loses while it runs gets or loses its screen and its tile at the end of the
+/// pass.
+/// </para>
 /// </summary>
 internal sealed class PhoneShell
 {
@@ -28,15 +41,17 @@ internal sealed class PhoneShell
     private const int RingThickness = 3;
     private const int PressedRingThickness = 8;
 
-    /// <summary>
-    /// The folders under Resources/ of the phone's apps, in the order of their tiles. Every
-    /// tile opens a package: the shell has no screen of its own but Home.
-    /// </summary>
-    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Files"];
-
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
     private readonly NavigationBar _navigationBar;
+    private readonly PackageManager _packages;
+    private readonly HomeScreen _home;
+
+    /// <summary>The screen of each package the phone has, in the order of the tiles.</summary>
+    private readonly List<AppScreen> _apps = [];
+
+    /// <summary>What <see cref="PackageManager.Revision"/> was when the screens and the tiles were last made.</summary>
+    private int _packagesRevision = -1;
 
     /// <summary>The screens opened, in order; the last one is shown. The home screen is always first.</summary>
     private readonly List<Screen> _history = [];
@@ -62,18 +77,20 @@ internal sealed class PhoneShell
 
     /// <summary>
     /// What the interfaces of the system work on, for the apps that ask for them: the
-    /// processes, what the kernel found of the machine, the phone's storage.
+    /// processes, what the kernel found of the machine, the phone's network, its storage, its
+    /// packages.
     /// </summary>
     public PhoneServices Services { get; }
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts, IFileStore storage)
+    public PhoneShell(Canvas canvas, PhoneFacts facts, INetwork network, IFileStore storage, PackageManager packages)
     {
         _canvas = canvas;
+        _packages = packages;
         Width = canvas.Width;
         Height = canvas.Height;
-        Services = new PhoneServices(Processes, facts, storage);
+        Services = new PhoneServices(Processes, facts, network, storage, packages, ShowFrame);
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
@@ -83,23 +100,9 @@ internal sealed class PhoneShell
         };
         Gui.BottomInset = NavigationBar.BarHeight;
 
-        // One whose manifest cannot be read gets no tile.
-        List<Screen> apps = [];
-        foreach (string package in s_packages)
-        {
-            AppScreen? app = AppScreen.Create(this, package);
-            if (app is not null)
-            {
-                apps.Add(app);
-            }
-        }
-
-        foreach (Screen app in apps)
-        {
-            app.Visible = false;
-        }
-
-        _history.Add(new HomeScreen(this, apps.ToArray()));
+        _home = new HomeScreen(this);
+        _history.Add(_home);
+        SyncApps();
         _navigationBar.CanGoBack = false;
 
         KeyboardInput.Filter = OnKey;
@@ -229,6 +232,15 @@ internal sealed class PhoneShell
             Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
         }
 
+        // What the app's code did to the phone's packages while it ran, once it has returned.
+        SyncApps();
+        AppPackage? asked = _packages.TakeOpenRequest();
+        AppScreen? opened = asked is null ? null : ScreenOf(asked);
+        if (opened is not null)
+        {
+            Open(opened);
+        }
+
         // Not a short-circuit: each call marks its container.
         bool changed = !_drawn;
         changed |= _statusBar.RefreshDirty();
@@ -255,9 +267,81 @@ internal sealed class PhoneShell
         Gui.Windows.DrawWindows();
         Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
 
+        Present();
+    }
+
+    /// <summary>
+    /// Puts the screen on the panel as it is now, when something on it changed. For a function
+    /// of the system the phone waits in, called from the app's code while a pass of the loop
+    /// is under way: no pointer and no key is read, and nothing of the screen runs. The time
+    /// it takes is the app's, whose call is being timed.
+    /// </summary>
+    public void ShowFrame()
+    {
+        // Not a short-circuit: each call marks its container.
+        bool changed = _statusBar.RefreshDirty();
+        changed |= Current.RefreshDirty();
+        changed |= _navigationBar.RefreshDirty();
+        if (changed)
+        {
+            Gui.Windows.DrawWindows();
+            Present();
+        }
+    }
+
+    /// <summary>
+    /// Gives each package the phone has a screen and a tile, when its packages changed: one
+    /// that was installed gets them, and the app of one that was removed, or replaced by
+    /// another version, ends.
+    /// </summary>
+    private void SyncApps()
+    {
+        if (_packages.Revision == _packagesRevision)
+        {
+            return;
+        }
+
+        _packagesRevision = _packages.Revision;
+
+        List<AppScreen> kept = [];
+        foreach (AppPackage package in _packages.GetPackages())
+        {
+            kept.Add(ScreenOf(package) ?? new AppScreen(this, package) { Visible = false });
+        }
+
+        foreach (AppScreen app in _apps)
+        {
+            if (!kept.Contains(app))
+            {
+                app.Retire();
+            }
+        }
+
+        _apps.Clear();
+        _apps.AddRange(kept);
+        _home.SetApps(_apps);
+    }
+
+    /// <summary>Marks where the finger is on the frame that was composed, and puts the frame on the panel.</summary>
+    private void Present()
+    {
         DrawTouch();
         _canvas.Display();
         _drawn = true;
+    }
+
+    /// <summary>The screen of a package, null when the package has none.</summary>
+    private AppScreen? ScreenOf(AppPackage package)
+    {
+        for (int i = 0; i < _apps.Count; i++)
+        {
+            if (ReferenceEquals(_apps[i].Package, package))
+            {
+                return _apps[i];
+            }
+        }
+
+        return null;
     }
 
     private void Show(Screen screen)
