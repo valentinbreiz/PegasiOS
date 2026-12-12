@@ -1,6 +1,6 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>Which glyph of the skin a button of the navigation bar shows.</summary>
 internal enum NavigationGlyph

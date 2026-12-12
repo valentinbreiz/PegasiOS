@@ -12,7 +12,7 @@ A Cosmos kernel is one program in one address space: there is no user mode for a
 
 ### The system draws, the app reacts
 
-An app's screen is a layout file, which the kernel builds with the phone's controls and draws itself. The code never draws and never runs on its own: the kernel calls it for an event or a timer, and each call returns. The phone has one loop, so a call has to be short, and this keeps it short: the app changes what a few elements show, and the kernel does the rest.
+An app's screen is a layout file, which the kernel builds with the phone's components and draws itself. The code never draws and never runs on its own: the kernel calls it for an event or a timer, and each call returns. The phone has one loop, so a call has to be short, and this keeps it short: the app changes what a few elements show, and the kernel does the rest.
 
 ### An interface is a permission
 
@@ -35,7 +35,7 @@ flowchart TB
     end
     subgraph kernel["In the kernel"]
         screen["AppScreen<br/>the app on the screen"]
-        layout["AppLayout<br/>the UI kit's touch controls"]
+        layout["AppLayout<br/>the UI kit's touch components"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
         interfaces["app, which every app has<br/>system, memory, processes, storage, wasm4,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
@@ -59,7 +59,7 @@ flowchart TB
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, on the machine that builds |
 | `src/PegasiOS/Resources/Apps/<Name>/` | a built package, which the kernel embeds |
 | `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest |
-| `src/PegasiOS/Shell/Layout/` | builds a layout's controls, and under `Elements/` the elements the code reaches by `id` |
+| `src/PegasiOS/Shell/Layout/` | builds a layout's components, and under `Elements/` the elements the code reaches by `id` |
 | `src/PegasiOS/Shell/Screens/AppScreen.cs` | an app on the screen: loads it, stops it, unloads it |
 | `src/PegasiOS/Apps/WasmApp.cs` | a loaded app: its events, its timers and its limits |
 | `src/PegasiOS/Apps/IAppView.cs`, `AppElement.cs` | the app's screen as its code reaches it, which a layout is |
@@ -70,7 +70,7 @@ flowchart TB
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
-| `../Aura.UI/src/Aura.UI/Touch/` | the touch controls a layout is built of, in the UI kit's repository |
+| `../Aura.UI/src/Aura.UI/Touch/` | the touch components a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
 
 ## From the sources to the image
@@ -92,12 +92,12 @@ When the phone starts, the shell reads the manifest of each package it is told o
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
-1. It builds the layout: the controls, and an element for each `id`. A control is one of the UI kit's touch controls (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
+1. It builds the layout: the components, and an element for each `id`. A component is one of the UI kit's touch components (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
 2. It reads the module from the image.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
 5. It calls `cm32p2_initialize`, where the module's runtime sets itself up.
-6. It puts the controls on the screen and lists the app as a process.
+6. It puts the components on the screen and lists the app as a process.
 7. It calls `start`, the app's own code: the app fills its screen and says which events and timers it answers.
 
 A failure before `start` leaves the screen with `Not loaded:` and the reason, which is also in the log. The shell goes on, and the next time the tile is opened the load is tried again. A fault in `start` itself stops the app as a fault in any later call does: see [Within bounds](#within-bounds).
@@ -194,7 +194,7 @@ A tap on a button of an app goes this way:
 
 ```mermaid
 sequenceDiagram
-    participant C as The controls
+    participant C as The components
     participant L as AppLayout
     participant A as WasmApp
     participant I as AppInterface
@@ -205,13 +205,13 @@ sequenceDiagram
     M->>I: app.set-items(3, rows)
     I->>C: the list's new rows
     M-->>A: returns
-    Note over A: a fault, an end the app asked for or a control<br/>that changed size is dealt with now
+    Note over A: a fault, an end the app asked for or a component<br/>that changed size is dealt with now
 ```
 
 1. The button calls the handler the layout gave it for `onClick="lap"`.
 2. `WasmApp.Raise` looks up the action the app gave for `lap` and calls `run` with it. An event the app gave no action for is a line in the log.
-3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: the code asks the control, for a list which row was tapped and which are marked (`app.selected-index`, `app.marks`), for a field what was typed (`app.text`).
-4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a control wants another size and the others have to move, a dialog was opened or closed, or the app asked to leave its screen.
+3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a component or answers a figure. An event carries no value: the code asks the component, for a list which row was tapped and which are marked (`app.selected-index`, `app.marks`), for a field what was typed (`app.text`).
+4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a component wants another size and the others have to move, a dialog was opened or closed, or the app asked to leave its screen.
 
 A timer goes the same way from step 2. The screen shown ticks its app on each pass, and a timer that is due calls `run` with its action.
 
@@ -255,7 +255,7 @@ A stopped app is never called again. Its screen keeps its last picture with `Sto
 
 Every app whose module is loaded is a process, and so is the shell. `ProcessTable` lists them: the shell first, then the others in the order they started. A cartridge has no process of its own: it runs inside a call of its app, and its time is the app's.
 
-They all run on the one loop, which tells the table where its time went. What a pass spends in the screen shown (its controls, its app's code, the drawing of its screen) is that app's. The rest of the pass is the shell's. The time the loop waits is nobody's.
+They all run on the one loop, which tells the table where its time went. What a pass spends in the screen shown (its components, its app's code, the drawing of its screen) is that app's. The rest of the pass is the shell's. The time the loop waits is nobody's.
 
 The `processes` interface reads that table and does two things to a process: end it and show it. The shell cannot be ended. An app that asks for its own end is running at that moment, and a module cannot be dropped under its own code: it goes once the call returns.
 
@@ -332,7 +332,7 @@ flowchart LR
     end
     subgraph kernel["In the kernel"]
         app["WasmApp"]
-        pad["GamePad<br/>a control of the shell"]
+        pad["GamePad<br/>a component of the shell"]
         console["Wasm4Console<br/>the memory, the drawing functions"]
         view["Wasm4View<br/>the console's screen on the panel"]
     end
@@ -452,4 +452,4 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - The storage is one volume. A second partition has no path, and neither has a memory card.
 - The keyboard on the screen types in a dialog's field only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.
-- Only the module's own memory is limited. What the kernel holds for an app (its controls, its module once decoded) is not counted.
+- Only the module's own memory is limited. What the kernel holds for an app (its components, its module once decoded) is not counted.

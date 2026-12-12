@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the Pegasi skin, the pictures the phone's controls are made of: the touch
-controls of the UI kit (Aura.UI) and the shell's own.
+"""Draws the Pegasi skin, the pictures the phone's components are made of: the touch
+components of the UI kit (Aura.UI) and the shell's own.
 
     scripts/make-skin.py
 
@@ -180,7 +180,7 @@ class Picture:
 
 
 class Frame:
-    """A named picture and how it fills the rectangle a control gives it.
+    """A named picture and how it fills the rectangle a component gives it.
 
     With `place`, the picture is one region that keeps its size and sits where
     the two words say: (left | center | right, top | center | bottom).
@@ -207,7 +207,7 @@ class Frame:
         columns = [("left", 0, left), ("stretch", left, width - left - right), ("right", width - right, right)]
         rows = [("top", 0, top), ("stretch", top, height - top - bottom), ("bottom", height - bottom, bottom)]
         if self.corners_only:
-            # What is between the corners is not drawn at all: the frame is laid over a control.
+            # What is between the corners is not drawn at all: the frame is laid over a component.
             columns = [column for column in columns if column[0] != "stretch"]
             rows = [row for row in rows if row[0] != "stretch"]
         return [
@@ -304,7 +304,7 @@ def key_glyphs():
 def frames():
     """The skin: groups of frames, each under the comment the XML gives it."""
     # A glyph is placed by the middle of its picture, so the picture is padded where the
-    # glyph is not centered on the control: the back arrow sits 2 pixels right of the middle.
+    # glyph is not centered on the component: the back arrow sits 2 pixels right of the middle.
     back = chevron(6.0, 13.5, 12, 4, 1)
     forward = chevron(11.5, 11.5, 10, 3, -1)
 
@@ -406,8 +406,8 @@ def bmp(sheet):
 XML_HEAD = f"""<?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-  The {SKIN} skin: the frames PegasiOS draws its controls with, the touch
-  controls of the UI kit (Aura.UI) and its shell's own.
+  The {SKIN} skin: the frames PegasiOS draws its components with, the touch
+  components of the UI kit (Aura.UI) and its shell's own.
 
   This file and {SHEET}.bmp are written by scripts/make-skin.py. Do not edit
   them by hand: change the script, run "make skin" and commit all three.
@@ -418,7 +418,7 @@ XML_HEAD = f"""<?xml version="1.0" encoding="utf-8" ?>
   stretch fills what the others leave.
 
   The kit loads the frames whose name starts with one of the families of
-  controls it knows (button, check, slider, rail, list, window, input, cursor),
+  components it knows (button, check, slider, rail, list, window, input, cursor),
   so every frame is named within one of them.
 -->
 

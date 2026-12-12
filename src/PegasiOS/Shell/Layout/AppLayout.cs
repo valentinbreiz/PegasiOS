@@ -14,9 +14,9 @@ using PegasiOS.Wasm4;
 namespace PegasiOS.Shell.Layout;
 
 /// <summary>
-/// The screen of an app, built from its layout file: the controls of the shell, placed by the
+/// The screen of an app, built from its layout file: the phone's components, placed by the
 /// UI kit's layout, and the elements the app's code finds by id. The file is in the format of
-/// Aura's layout files, with a Screen where Aura has a Window and the phone's own controls.
+/// Aura's layout files, with a Screen where Aura has a Window and the phone's own components.
 /// The app's code draws nothing: it changes what the elements show, and the layout's events
 /// call it by the names the file gives them.
 /// </summary>
@@ -25,7 +25,7 @@ internal sealed class AppLayout : IAppView
     private readonly Dictionary<string, AppElement> _elements = [];
     private readonly List<ControlNode> _controlNodes = [];
 
-    /// <summary>The controls the app's code hid, which stay hidden when the screen comes back.</summary>
+    /// <summary>The components the app's code hid, which stay hidden when the screen comes back.</summary>
     private readonly List<Component> _hidden = [];
 
     private readonly Func<string, Wasm4Console> _loadCartridge;
@@ -33,7 +33,7 @@ internal sealed class AppLayout : IAppView
     /// <summary>The layout's file, for a message.</summary>
     public string File { get; }
 
-    /// <summary>The width a control has when it spans the screen between its margins.</summary>
+    /// <summary>The width a component has when it spans the screen between its margins.</summary>
     public int ContentWidth { get; }
 
     /// <summary>The screen's title.</summary>
@@ -42,10 +42,10 @@ internal sealed class AppLayout : IAppView
     /// <summary>The elements of the screen, top to bottom, for the screen's stack.</summary>
     public List<LayoutNode> Nodes { get; } = [];
 
-    /// <summary>Every control of the layout, to make a child of the screen.</summary>
-    public List<Component> Controls { get; } = [];
+    /// <summary>Every component of the layout, to make a child of the screen.</summary>
+    public List<Component> Components { get; } = [];
 
-    /// <summary>The dialogs of the layout, which the screen shows over its controls, one at a time.</summary>
+    /// <summary>The dialogs of the layout, which the screen shows over its components, one at a time.</summary>
     public List<Dialog> Dialogs { get; } = [];
 
     /// <summary>The dialog the app's code or the finger left open, null for none.</summary>
@@ -70,17 +70,17 @@ internal sealed class AppLayout : IAppView
         _loadCartridge = loadCartridge;
     }
 
-    /// <summary>Builds the controls of a layout file.</summary>
+    /// <summary>Builds the components of a layout file.</summary>
     /// <param name="file">The file's name, for a message.</param>
     /// <param name="xml">The file's text.</param>
-    /// <param name="contentWidth">The width a control has when it spans the screen between its margins.</param>
+    /// <param name="contentWidth">The width a component has when it spans the screen between its margins.</param>
     /// <param name="loadCartridge">
     /// Gives a console with the cartridge of that name in it, for a Wasm4 of the file. It
     /// throws when the app's package has no such cartridge, or may not run one.
     /// </param>
     /// <exception cref="InvalidDataException">
     /// The file is wrong, or names a cartridge that could not be loaded: the message names the
-    /// file and says why. No control is left behind.
+    /// file and says why. No component is left behind.
     /// </exception>
     public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge)
     {
@@ -107,7 +107,7 @@ internal sealed class AppLayout : IAppView
         }
         catch
         {
-            // A control registers with the window manager when it is created: one left behind
+            // A component registers with the window manager when it is created: one left behind
             // would be drawn on its own, over the screen.
             layout.Dispose();
             throw;
@@ -139,22 +139,22 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Shows or hides a control of the layout: the others take or leave its place.</summary>
-    public void SetShown(Component control, bool shown)
+    /// <summary>Shows or hides a component of the layout: the others take or leave its place.</summary>
+    public void SetShown(Component component, bool shown)
     {
-        control.Visible = shown;
+        component.Visible = shown;
         if (shown)
         {
-            _hidden.Remove(control);
+            _hidden.Remove(component);
         }
-        else if (!_hidden.Contains(control))
+        else if (!_hidden.Contains(component))
         {
-            _hidden.Add(control);
+            _hidden.Add(component);
         }
     }
 
     /// <summary>
-    /// Hides again what the app's code hid. A screen that is shown shows every control it
+    /// Hides again what the app's code hid. A screen that is shown shows every component it
     /// holds: it calls this once it is.
     /// </summary>
     public void HideHidden()
@@ -165,7 +165,7 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Remembers the sizes the controls were placed with.</summary>
+    /// <summary>Remembers the sizes the components were placed with.</summary>
     public void MarkPlaced()
     {
         for (int i = 0; i < _controlNodes.Count; i++)
@@ -175,7 +175,7 @@ internal sealed class AppLayout : IAppView
     }
 
     /// <summary>
-    /// Whether a control wants another size since the controls were placed (a label's new
+    /// Whether a component wants another size since the components were placed (a label's new
     /// text): the others have to move.
     /// </summary>
     public bool ChangedSincePlaced()
@@ -191,12 +191,12 @@ internal sealed class AppLayout : IAppView
         return false;
     }
 
-    /// <summary>Frees the controls of a layout that was never put on a screen.</summary>
+    /// <summary>Frees the components of a layout that was never put on a screen.</summary>
     public void Dispose()
     {
-        for (int i = 0; i < Controls.Count; i++)
+        for (int i = 0; i < Components.Count; i++)
         {
-            Controls[i].Dispose();
+            Components[i].Dispose();
         }
 
         for (int i = 0; i < Dialogs.Count; i++)
@@ -204,24 +204,24 @@ internal sealed class AppLayout : IAppView
             Dialogs[i].Dispose();
         }
 
-        Controls.Clear();
+        Components.Clear();
         Dialogs.Clear();
         Nodes.Clear();
     }
 
-    /// <summary>Takes a control the loader created, and gives the node that places it.</summary>
-    internal ControlNode AddControl(Component control)
+    /// <summary>Takes a component the loader created, and gives the node that places it.</summary>
+    internal ControlNode AddComponent(Component component)
     {
-        Controls.Add(control);
-        ControlNode node = new(control);
+        Components.Add(component);
+        ControlNode node = new(component);
         _controlNodes.Add(node);
         return node;
     }
 
-    /// <summary>Takes a control the loader created and something else places: the row of a card.</summary>
-    internal void AddPlacedControl(Component control)
+    /// <summary>Takes a component the loader created and something else places: the row of a card.</summary>
+    internal void AddPlacedComponent(Component component)
     {
-        Controls.Add(control);
+        Components.Add(component);
     }
 
     /// <summary>Makes an element reachable by its id.</summary>
@@ -250,7 +250,7 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>What a control calls for an event the file names, null when the file names none.</summary>
+    /// <summary>What a component calls for an event the file names, null when the file names none.</summary>
     internal Action? Handler(string? name)
     {
         if (name is null)

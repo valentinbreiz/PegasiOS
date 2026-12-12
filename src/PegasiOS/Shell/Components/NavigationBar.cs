@@ -3,7 +3,7 @@
 using System;
 using Aura.UI.Touch;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// The bar at the bottom of the screen: Back on the left, Home in the middle. Each takes a

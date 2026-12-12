@@ -44,7 +44,7 @@ public class Kernel : Sys.Kernel
             MouseManager.SetPosition(canvas.Width / 2, canvas.Height / 2);
 
             // The kit starts with its own skin, which its desktop components keep. Its touch
-            // controls and the shell's own take their frames from the shell's skin.
+            // components and the shell's own take their frames from the shell's skin.
             Gui.Initialize(canvas, PCScreenFont.DefaultFont);
             ShellSkin.Load();
             _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), PhoneStorage.Open());

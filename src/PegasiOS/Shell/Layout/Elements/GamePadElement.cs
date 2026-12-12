@@ -1,7 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using PegasiOS.Apps;
-using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Components;
 
 namespace PegasiOS.Shell.Layout.Elements;
 

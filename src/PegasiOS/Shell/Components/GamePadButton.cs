@@ -4,7 +4,7 @@ using Aura.UI;
 using Aura.UI.Components;
 using Aura.UI.Touch;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// A button of a gamepad: held for as long as the finger is on it, wherever the finger went

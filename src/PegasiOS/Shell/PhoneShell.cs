@@ -10,7 +10,7 @@ using Cosmos.Kernel.System.Input;
 using PegasiOS.Apps.Interfaces;
 using PegasiOS.Hardware;
 using PegasiOS.Processes;
-using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Screens;
 using PegasiOS.Storage;
 
@@ -210,7 +210,7 @@ internal sealed class PhoneShell
         Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
         _navigationBar.Update();
 
-        // Keys no control of this screen read are dropped: no later frame would want them.
+        // Keys no component of this screen read are dropped: no later frame would want them.
         while (KeyboardInput.TryGetKey(out _))
         {
         }
@@ -262,7 +262,7 @@ internal sealed class PhoneShell
 
     private void Show(Screen screen)
     {
-        // Shown after it is shown: showing a screen shows every control it holds, and the
+        // Shown after it is shown: showing a screen shows every component it holds, and the
         // screen then hides the ones that were hidden.
         screen.Visible = true;
         screen.Shown();
@@ -274,7 +274,7 @@ internal sealed class PhoneShell
         Log.WriteString("\n");
     }
 
-    /// <summary>Escape is Back, for a keyboard on the dock. The other keys go to the controls.</summary>
+    /// <summary>Escape is Back, for a keyboard on the dock. The other keys go to the components.</summary>
     private bool OnKey(KeyEvent key)
     {
         if (key.Key != Key.Escape)
@@ -288,7 +288,7 @@ internal sealed class PhoneShell
 
     /// <summary>
     /// Marks the pointer, which stands in for the finger on a machine without a touchscreen:
-    /// a ring, thicker while it presses. A ring and not a disc, so the control under the
+    /// a ring, thicker while it presses. A ring and not a disc, so the component under the
     /// finger stays visible.
     /// </summary>
     private void DrawTouch()

@@ -91,13 +91,13 @@ internal sealed class AppScreen : Screen
             return;
         }
 
-        // The shell showed every control the screen holds: what was hidden is hidden again.
+        // The shell showed every component the screen holds: what was hidden is hidden again.
         _layout?.HideHidden();
         _dialogs?.Arrange();
     }
 
     /// <summary>
-    /// The controls take the finger, and their events run the app's code. While a dialog is
+    /// The components take the finger, and their events run the app's code. While a dialog is
     /// open, it is the only one that does.
     /// </summary>
     public override void Update()
@@ -198,7 +198,7 @@ internal sealed class AppScreen : Screen
 
     /// <summary>
     /// Does what the app's code asked for or caused while it ran, once it has returned: the
-    /// app stopped, the app asked for its own end, a control wants another size, a dialog was
+    /// app stopped, the app asked for its own end, a component wants another size, a dialog was
     /// opened or closed, or the app asked to leave its screen.
     /// </summary>
     private void Settle()
@@ -270,9 +270,9 @@ internal sealed class AppScreen : Screen
 
             // The app is whole: its layout goes on the screen, and its dialogs over it.
             AddTitle(layout.Title);
-            foreach (Component control in layout.Controls)
+            foreach (Component component in layout.Components)
             {
-                AddChild(control);
+                AddChild(component);
             }
 
             foreach (LayoutNode node in layout.Nodes)
@@ -405,7 +405,7 @@ internal sealed class AppScreen : Screen
         Arrange();
     }
 
-    /// <summary>Drops the app and its controls: the screen is as before it was first opened.</summary>
+    /// <summary>Drops the app and its components: the screen is as before it was first opened.</summary>
     private void Unload()
     {
         _app = null;
@@ -414,7 +414,7 @@ internal sealed class AppScreen : Screen
         _loaded = false;
         _ending = false;
         EndProcess();
-        RemoveControls();
+        RemoveComponents();
     }
 
     private void EndProcess()
