@@ -16,12 +16,12 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 - The kernel builds for ARM64 against Cosmos 3.0.101 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
-- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app. The phone comes with About, which lists the hardware the kernel found and how the network is set, and with the Store. The Store installs the others: Inw4ders, a game, Tasks, a Task Manager, and Files, a file manager.
+- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: [Apps](#apps) lists them.
 - The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the phone's own apps are built as anyone's would be. See [Apps](#apps).
-- It has a Store: an app that lists the packages of an online repository, downloads one over https, and installs it on the phone's storage once the kernel has checked it. An installed app has a tile, and is there the next time the phone starts. See [The Store](#the-store).
-- It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
-- It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. Files shows its folders and its files in a list a finger scrolls, makes a folder under a name typed on the screen, renames, and deletes what is selected. The kernel never writes to a disk on its own: a blank disk stays blank until the Store or Files is told to set it up. See [The storage](#the-storage).
+- It has a Store: an app that lists the packages of an online repository, downloads one over https, and installs it on the phone's storage once the kernel has checked it. An installed app has a tile, and is there the next time the phone starts. See [Store](apps/Store/README.md).
+- It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [Cosmic Inw4ders](apps/CosmicInw4ders/README.md).
+- It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. The kernel never writes to a disk on its own: a blank disk stays blank until the Store or Files is told to set it up. See [The storage](docs/app-architecture.md#the-storage), and [Files](apps/Files/README.md), the app over it.
 - Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
@@ -75,99 +75,15 @@ The phone's components (the buttons, the tiles, the cards and their rows, the li
 
 The kit keeps its own skin for its desktop components. A frame a component asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
-## The game
-
-<p align="center">
-  <img src="docs/images/cosmic-inw4ders.png" alt="Cosmic Inw4ders running in PegasiOS" width="320"><br>
-  <sub>Cosmic Inw4ders, a WASM-4 game by Pierro, in the PinePhone virtual machine.</sub>
-</p>
-
-Apps on PegasiOS are WebAssembly modules: code the kernel can run without trusting it, because a module reaches nothing but the functions its host hands it. So a game written for another machine runs as its author built it. The Inw4ders tile opens [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for [WASM-4](https://wasm4.org), a small console whose games are WebAssembly modules that draw on a screen of 160 by 160 pixels in four colors.
-
-The game is not ported: its cartridge is the file wasm4.org plays. It comes in an app like any other (see [Apps](#apps)), whose own code, in C#, is the console around it: the gamepad, and what has the cartridge run. Three pieces make it:
-
-| Path | What it holds |
-|---|---|
-| `src/PegasiOS/Wasm/` | the engine: what loads a module, hands it its imports and calls its exports. The rest of the kernel names two interfaces only (`IWasmEngine`, `IWasmInstance`); behind them is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C# |
-| `src/PegasiOS/Wasm4/` | the console: its memory, its drawing functions and its font, over any engine |
-| `apps/CosmicInw4ders/` | the app: the cartridge, a layout with the console's screen (a `Wasm4` element) and a gamepad under it (a `GamePad`), and `Program.cs`, which reads the gamepad and has the console run a frame sixty times a second |
-
-Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space bar, Z or C. Back leaves the game, which waits where it was.
-
-The app's code is about 170 lines of C#, which make a module of 37 KB beside a cartridge of 33 KB. The console has no sound yet, and what a cartridge saves is lost when its app ends. Another cartridge is another app of the same shape: a folder under `apps/` with the `.wasm` file in it, which `make apps` makes a package of.
-
-## The storage
-
-<p align="center">
-  <img src="docs/images/files-app.png" alt="Files running in PegasiOS" width="320"><br>
-  <sub>Files, on a folder of the phone's storage, in the PinePhone virtual machine.</sub>
-</p>
-
-The phone's storage is the first partition of its disk: a FAT volume, which the kernel mounts when it starts. FAT32 is what a memory card is sold with and what every other system reads, so what is on the phone is not shut in it. This puts a file in the phone's Pictures from Linux, with [mtools](https://www.gnu.org/software/mtools/), while the virtual machine is off:
-
-```bash
-mcopy -i emmc.img@@1M Sunset.jpg ::/Pictures/
-```
-
-The kernel never writes to a disk on its own. What it does depends on what the disk holds:
-
-| The disk | What the phone does |
-|---|---|
-| has a FAT volume in its first partition | mounts it |
-| is blank: no partition, and nothing but zeros in its first mebibyte | leaves it blank. Files offers Set up, which asks first, then makes a partition table with one partition, a FAT32 volume in it and the phone's five folders. The Store offers the same before it installs its first app |
-| holds anything else | leaves it as it is, and Files says so |
-
-Files is behind the Files tile, once the Store has installed it. It lists a folder with its folders first, by name or by size, each entry with a picture of its kind, and a finger scrolls the list. A tap on a row opens a folder or tells of a file, and Back goes to the folder above. New folder asks for a name, which the keyboard on the screen types. A finger that stays on a row, or Select, starts a selection: a tap then marks a row, and the bar under the list renames what is marked or deletes it, a folder with all it holds. Nothing is deleted before a dialog has said what will be and was answered. Its code is under `apps/Files/`: about 900 lines of C#, which make a module of 112 KB.
-
-Files is an app like the others, with nothing of its own in the kernel. What it reaches is the `storage` interface, which any app has once its manifest asks for it (see [Apps](#apps)). An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder a part at a time, in an order the system sorts it in, makes a folder, renames an entry, deletes a file or a folder with all it holds, and sets up a blank disk. It does not read or write what a file holds yet, and it has no dates: [The storage](docs/app-architecture.md#the-storage) has the rest.
-
-Three pieces make it:
-
-| Path | What it holds |
-|---|---|
-| `src/PegasiOS/Storage/PhoneStorage.cs` | the phone's volume over Cosmos's file systems: what mounts it, what sets a blank disk up, and where a path of an app is in the kernel's own tree |
-| `src/PegasiOS/Apps/Interfaces/StorageInterface.cs`, `src/PegasiOS/Storage/FilePath.cs` | the `storage` interface, and the check every path an app gives goes through |
-| `apps/Files/` | the app |
-
-## The Store
-
-<p align="center">
-  <img src="docs/images/store-app.png" alt="The Store running in PegasiOS" width="320"><br>
-  <sub>The Store's page of Files, as it installs, in the PinePhone virtual machine.</sub>
-</p>
-
-The phone comes with two apps, About and the Store. Every other app is installed by the Store from an online repository, `https://aura.valentin.bzh/pegasi`: a list, `repository.json`, and one file for each package, in the format of [Aura's repository](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages).
-
-The Store is behind the Store tile. It lists the repository's apps and the ones the phone has. A tap on a row opens the app's page: what the app is, its version, its size, its author, whether the phone has it, and what it can reach of the system. The button at the top of the page installs the app, updates it or opens it, and Remove is at the bottom while the app is installed. Before anything is installed, a dialog says what the app can reach of the system: the interfaces its package asks for. The button then fills from the left as the install goes. An installed app is one file of the phone's storage, `/Apps/<Name>.pkg`. It gets a tile at once, and is there the next time the phone starts. On a blank disk, the Store offers to set the disk up first. Its code is under `apps/Store/`: about 650 lines of C#, which make a module of 67 KB. Installing an app takes three to five seconds in the virtual machine, nearly all of it the validation of its code.
-
-A download is not trusted. Over https, the server proves itself with a certificate that leads to one of Mozilla's roots and names the host. A package is a zip archive, and the kernel takes nothing of it on its word:
-
-- every place and every size the archive gives is checked against the bytes there are, each file against the CRC-32 the archive keeps of it, and a file's name is one name, with no folder in it;
-- the package is the one the list tells of: the same name, and the same interfaces as the list said and the dialog showed;
-- each of its modules is validated by the kernel's engine before the package is written to the storage.
-
-A package that fails any of it leaves the phone as it was. The files of a package are stored in its archive as they are, not compressed: the kernel has nothing to inflate them with. Packages are not signed: the phone trusts the one repository whose address is built in its kernel, as far as TLS proves it.
-
-The Store is an app like the others. What it reaches is the `packages` interface, which any app has once its manifest asks for it (see [Apps](#apps)): the list, installing, removing and opening. The app gives no address: the system downloads from the repository it has. [Packages and the Store](docs/app-architecture.md#packages-and-the-store) has the rest.
-
-The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem yet. Without a network, the Store says so and lists what is installed.
-
-`make apps` builds the packages, and `scripts/publish-apps.sh <destination>` publishes the ones the phone does not come with: it zips each to `packages/<Name>.pkg` and writes `repository.json` from their manifests, into a folder or over rsync.
-
-| Path | What it holds |
-|---|---|
-| `src/PegasiOS/Network/` | what downloads: an http or https GET, with a bound on what it takes, over [Cosmos.Network.Http](https://github.com/CosmosOS/Cosmos.Network.Http) |
-| `src/PegasiOS/Packages/` | the repository's list, the archive a package travels in, and the package manager: what installs a package, removes one, and reads the installed ones when the phone starts |
-| `src/PegasiOS/Apps/Interfaces/PackagesInterface.cs` | the `packages` interface |
-| `apps/Store/` | the app |
-| `packages/`, `scripts/publish-apps.sh` | the built packages of the apps the phone does not come with, and what publishes them |
-
 ## Apps
 
-<p align="center">
-  <img src="docs/images/task-manager.png" alt="The Task Manager running in PegasiOS" width="320"><br>
-  <sub>The Task Manager, an app in WebAssembly, in the PinePhone virtual machine. The game waits while another app is shown.</sub>
-</p>
+The phone comes with About and the Store, and the Store installs the three others. Each has a page of its own:
+
+- [About](apps/About/README.md): what the kernel found of the machine, and how the network is set
+- [Store](apps/Store/README.md): installs the other apps from an online repository
+- [Cosmic Inw4ders](apps/CosmicInw4ders/README.md): a game for the WASM-4 console, as its author built it
+- [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory
+- [Files](apps/Files/README.md): the folders and the files of the phone's storage
 
 [How an app runs](docs/app-architecture.md) follows a package from its sources to a tap on one of its buttons: the build, the loading, the contract, the limits and what they cost. This section is the short of it.
 
@@ -203,12 +119,6 @@ An app has a memory of its own, which the kernel holds to 4 MiB: past it, the ap
 A module is validated before any of its code runs: the check that its code stays on its own stack and within the functions and the memory the module declares, which the rest stands on. It is also most of the time a module takes to load, so it is done once, where the kernel is built. The build validates every `.wasm` file it embeds, with the kernel's own engine (`src/PegasiOS.WasmValidator`), and stops on one that is not valid. The kernel loads those files without validating them again. A module that did not come through the build is validated on the phone: the modules of a package the Store installs are validated before the package is written to the storage, and again the first time each is read after the phone starts, since a disk can be written from outside. The imports of every module are matched each time it is loaded.
 
 Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge runs inside its app, and its time is the app's.
-
-The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
-
-About is an app of the same kind, and the shortest to read: `apps/About/`, 53 lines of C# that make a module of 37 KB. It shows what the kernel found of the machine and how the phone's network is set (its device, its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has), which it asks the `system` interface for, and who the wallpaper is credited to. The phone takes its address from a DHCP server the first time something needs it: that is About, when nothing was downloaded before it was opened.
-
-Files, the largest of the five, is told of in [The storage](#the-storage), and the Store in [The Store](#the-store).
 
 ### Writing an app
 
@@ -294,7 +204,7 @@ Not there yet: reading and writing what a file holds, and copying or moving one.
 | `packages/` | the built packages of the other apps, which the Store installs once they are published |
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, where the kernel is built |
 | `../Aura.UI` | the UI kit, in a repository of its own: the touch components the shell and the apps' screens are made of are under its `src/Aura.UI/Touch/` |
-| `apps/` | the sources of the apps that come as packages, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
+| `apps/` | the sources of the apps that come as packages, each with a README, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps, the one that publishes them |
 | `docs/pinephone.md` | the device and its virtual machine |
 | `docs/app-architecture.md` | how an app runs, from its sources to a tap |
