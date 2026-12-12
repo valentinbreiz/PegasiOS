@@ -83,7 +83,7 @@ What the About app reports on this VM (Cosmos 3.0.97):
 
 ## What the real phone needs
 
-None of this is started. The VM proves the kernel, the shell and its controls, not the hardware. Booting on a PinePhone needs at least:
+None of this is started. The VM proves the kernel, the shell and its components, not the hardware. Booting on a PinePhone needs at least:
 
 - a boot path: the phone starts U-Boot and hands over a device tree, where the VM gives UEFI and ACPI;
 - a serial driver for the A64 UART, which is not the PL011 of the VM;

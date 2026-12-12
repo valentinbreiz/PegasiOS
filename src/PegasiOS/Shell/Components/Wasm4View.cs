@@ -4,7 +4,7 @@ using System;
 using Aura.UI.Components;
 using PegasiOS.Wasm4;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// The screen of a WASM-4 console on the panel: each pixel of the console is a square of

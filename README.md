@@ -17,11 +17,11 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game, Tasks a Task Manager and Files a file manager.
-- The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch controls (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
+- The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the four apps of the phone are built as anyone's would be. See [Apps](#apps).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [The game](#the-game).
 - It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. Files shows its folders and its files in a list a finger scrolls, makes a folder under a name typed on the screen, renames, and deletes what is selected. The kernel never writes to a disk on its own: a blank disk stays blank until Files is told to set it up. See [The storage](#the-storage).
-- Its controls are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
+- Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About, the Task Manager and Files ran in every boot that opened them, but an earlier build, with another app, halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
@@ -61,16 +61,16 @@ The phone's disk is `emmc.img`, a sparse file of 32 GB at the root of the reposi
 
 ## The skin
 
-The phone's controls (the buttons, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`button.normal`) and the UI kit draws them, stretching what has to stretch. The shell reads the skin when it starts and gives it to the kit's touch controls (`ShellSkin.Load`). The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
+The phone's components (the buttons, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`button.normal`) and the UI kit draws them, stretching what has to stretch. The shell reads the skin when it starts and gives it to the kit's touch components (`ShellSkin.Load`). The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
 
 | File | What it holds |
 |---|---|
 | `PegasiSheet.bmp` | every picture, on one sheet |
 | `Pegasi.skin.xml` | the frames: where each picture is on the sheet and how it stretches |
 
-`scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a control looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
+`scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a component looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
 
-The kit keeps its own skin for its desktop components. A frame a control asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
+The kit keeps its own skin for its desktop components. A frame a component asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
 ## The game
 
@@ -144,7 +144,7 @@ An app is a package: a folder of three files, laid out as [Aura's packages](http
 | `main.wasm` | the app's code |
 | a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
-The system draws, the app reacts. The kernel builds the layout with the phone's controls and draws it: an app's code never draws, and runs only to answer an event or a timer. The kernel calls two functions the module exports: `start` once, then `run` for each event of the layout the app asked for (`onClick="endTask"` raises `endTask`) and for each of its timers. Each call changes what the elements of the layout show, and returns.
+The system draws, the app reacts. The kernel builds the layout with the phone's components and draws it: an app's code never draws, and runs only to answer an event or a timer. The kernel calls two functions the module exports: `start` once, then `run` for each event of the layout the app asked for (`onClick="endTask"` raises `endTask`) and for each of its timers. Each call changes what the elements of the layout show, and returns.
 
 The module reaches nothing but the functions it imports, and it can import only from the interfaces its manifest names. That list is everything the app can do outside its own screen:
 
@@ -220,7 +220,7 @@ What it means for the code:
 
 NetWasm's compiler is not open source. It is under the NetWasm Community License, which makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement: read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before building an app with it. What the compiler puts in a module is under the MIT and Apache-2.0 licenses.
 
-A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and the phone's controls:
+A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and the phone's components:
 
 | Element | Attributes | Events |
 |---|---|---|
@@ -247,13 +247,13 @@ Not there yet: reading and writing what a file holds, copying or moving one, and
 | Path | What it holds |
 |---|---|
 | `src/PegasiOS/` | the kernel: `Kernel.cs`, which runs the shell, and `EmbeddedFiles.cs`, which reads what is under `Resources/` |
-| `src/PegasiOS/Shell/` | the phone's interface: `PhoneShell.cs`, its skin and the colors of its text, the screens under `Screens/`, the phone's own controls under `Controls/` (the two bars, a tile, the gamepad, a console's screen) and what builds an app's screen from its layout under `Layout/` |
+| `src/PegasiOS/Shell/` | the phone's interface: `PhoneShell.cs`, its skin and the colors of its text, the screens under `Screens/`, the phone's own components under `Components/` (the two bars, a tile, the gamepad, a console's screen) and what builds an app's screen from its layout under `Layout/` |
 | `src/PegasiOS/Apps/` | what an app is to the system: its package, the loaded app and its screen as its code reaches it, how a value crosses to a module under `Abi/`, and the interfaces a module imports under `Interfaces/` |
 | `src/PegasiOS/Storage/`, `Processes/`, `Hardware/` | the phone's volume, its processes, and what the kernel found of the machine |
 | `src/PegasiOS/Wasm/`, `Wasm4/` | the WebAssembly engine, and the WASM-4 console |
 | `src/PegasiOS/Resources/` | the wallpaper, the skin and the built packages, which the kernel embeds |
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, where the kernel is built |
-| `../Aura.UI` | the UI kit, in a repository of its own: the touch controls the shell and the apps' screens are made of are under its `src/Aura.UI/Touch/` |
+| `../Aura.UI` | the UI kit, in a repository of its own: the touch components the shell and the apps' screens are made of are under its `src/Aura.UI/Touch/` |
 | `apps/` | the sources of the apps that come as packages, the game's with its cartridge, and `sdk/`, what their code is compiled with: the system's interfaces in WIT and the classes an app calls |
 | `scripts/` | build, the PinePhone virtual machine, the screen driver, the script that draws the skin, the one that builds the apps |
 | `docs/pinephone.md` | the device and its virtual machine |

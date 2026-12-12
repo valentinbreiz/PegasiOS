@@ -4,7 +4,7 @@ using Aura.UI;
 using Aura.UI.Components;
 using Aura.UI.Touch;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>The bar at the top of the screen: the time on the left, the system's name on the right.</summary>
 internal sealed class StatusBar : Container

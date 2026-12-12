@@ -9,14 +9,14 @@ using Aura.UI.Layout;
 using Aura.UI.Parser;
 using Aura.UI.Skin;
 using Aura.UI.Touch;
-using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Layout.Elements;
 using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Layout;
 
 /// <summary>
-/// Builds the controls of a layout file. The elements it knows:
+/// Builds the components of a layout file. The elements it knows:
 /// <list type="bullet">
 /// <item>Screen, the root: title, onBack (Back was pressed: the screen is left only when the
 /// app's code asks for it). Its elements are stacked top to bottom.</item>
@@ -73,7 +73,7 @@ internal static class LayoutLoader
                 continue;
             }
 
-            layout.Nodes.Add(element.Name == "Stack" ? BuildStack(element, layout) : BuildControl(element, layout, false));
+            layout.Nodes.Add(element.Name == "Stack" ? BuildStack(element, layout) : BuildComponent(element, layout, false));
         }
     }
 
@@ -102,14 +102,14 @@ internal static class LayoutLoader
                 throw layout.Error($"<{child.Name}> cannot be in a <Stack>: a Stack holds Labels and Buttons.");
             }
 
-            stack.Children.Add(BuildControl(child, layout, horizontal));
+            stack.Children.Add(BuildComponent(child, layout, horizontal));
         }
 
         return stack;
     }
 
     /// <param name="shares">True in a horizontal Stack, whose width the element shares with the others.</param>
-    private static LayoutNode BuildControl(NanoXMLNode element, AppLayout layout, bool shares)
+    private static LayoutNode BuildComponent(NanoXMLNode element, AppLayout layout, bool shares)
     {
         switch (element.Name)
         {
@@ -141,7 +141,7 @@ internal static class LayoutLoader
         CheckAttributes(element, layout, "id", "text", "color");
 
         Label label = new(Attribute(element, "text") ?? string.Empty, TextColor(element, layout), 0, 0);
-        ControlNode node = layout.AddControl(label);
+        ControlNode node = layout.AddComponent(label);
         node.HorizontalAlignment = Alignment.Start;
 
         string? id = Attribute(element, "id");
@@ -164,7 +164,7 @@ internal static class LayoutLoader
             Click = layout.Handler(Attribute(element, "onClick"))
         };
 
-        ControlNode node = layout.AddControl(button);
+        ControlNode node = layout.AddComponent(button);
         if (shares)
         {
             node.Width = LayoutNode.Star;
@@ -203,7 +203,7 @@ internal static class LayoutLoader
             }
 
             CardRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
-            layout.AddPlacedControl(row);
+            layout.AddPlacedComponent(row);
             rows.Add(row);
 
             string? id = Attribute(child, "id");
@@ -218,10 +218,10 @@ internal static class LayoutLoader
         Card card = Card.OfRows(layout.ContentWidth, rows.ToArray());
         for (int i = 0; i < rows.Count; i++)
         {
-            layout.Controls.Remove(rows[i]);
+            layout.Components.Remove(rows[i]);
         }
 
-        ControlNode node = layout.AddControl(card);
+        ControlNode node = layout.AddComponent(card);
         node.HorizontalAlignment = Alignment.Stretch;
         return node;
     }
@@ -251,7 +251,7 @@ internal static class LayoutLoader
             Ended = layout.Handler(Attribute(element, "onEnd"))
         };
 
-        ControlNode node = layout.AddControl(list);
+        ControlNode node = layout.AddComponent(list);
         node.HorizontalAlignment = Alignment.Stretch;
         if (fills)
         {
@@ -272,7 +272,7 @@ internal static class LayoutLoader
         CheckAttributes(element, layout, "id", "hidden");
 
         CommandBar bar = new(0, 0, layout.ContentWidth);
-        ControlNode node = layout.AddControl(bar);
+        ControlNode node = layout.AddComponent(bar);
         node.HorizontalAlignment = Alignment.Stretch;
 
         foreach (NanoXMLNode child in element.SubNodes)
@@ -388,10 +388,10 @@ internal static class LayoutLoader
             throw layout.Error($"scale=\"{scale}\": a <Wasm4> has a scale of 1 to {largest} on this screen.");
         }
 
-        // The cartridge first: one that is not loaded leaves no control behind.
+        // The cartridge first: one that is not loaded leaves no component behind.
         Wasm4Console console = layout.LoadCartridge(cartridge);
         Wasm4View view = new(0, 0, scale);
-        ControlNode node = layout.AddControl(view);
+        ControlNode node = layout.AddComponent(view);
         node.HorizontalAlignment = Alignment.Center;
 
         string? id = Attribute(element, "id");
@@ -408,7 +408,7 @@ internal static class LayoutLoader
         CheckAttributes(element, layout, "id", "a", "b");
 
         GamePad pad = new(layout.ContentWidth, ActionName(element, "a", "A", layout), ActionName(element, "b", "B", layout));
-        ControlNode node = layout.AddControl(pad);
+        ControlNode node = layout.AddComponent(pad);
         node.HorizontalAlignment = Alignment.Stretch;
 
         string? id = Attribute(element, "id");
