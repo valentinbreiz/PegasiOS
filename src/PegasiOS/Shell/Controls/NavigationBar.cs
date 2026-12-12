@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using Aura.UI.Touch;
 
 namespace PegasiOS.Shell.Controls;
 

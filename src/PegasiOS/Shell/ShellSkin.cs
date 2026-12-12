@@ -2,18 +2,18 @@
 
 using System;
 using Aura.UI.Skin;
+using Aura.UI.Touch;
 using Cosmos.Kernel.System.Diagnostics;
-using Cosmos.Kernel.System.Graphics;
-using Rectangle = System.Drawing.Rectangle;
 
 namespace PegasiOS.Shell;
 
 /// <summary>
-/// The skin of the shell: the frames its controls are drawn with. A frame is a picture, or
-/// several that stretch around a middle, cut from one sheet. The sheet and the XML that names
-/// the frames are embedded in the kernel, in the skin format of the UI kit, whose ThemeManager
-/// reads them; scripts/make-skin.py draws both. The kit keeps its own skin for its own
-/// components: this one holds what the shell's controls need and nothing else.
+/// The skin of the shell: the frames the phone's controls are drawn with. A frame is a
+/// picture, or several that stretch around a middle, cut from one sheet. The sheet and the XML
+/// that names the frames are embedded in the kernel, in the skin format of the UI kit, whose
+/// ThemeManager reads them; scripts/make-skin.py draws both. The skin has the frames the
+/// kit's touch controls ask for (<see cref="TouchSkin"/>) and those of the shell's own
+/// controls, and nothing else. The kit keeps its own skin for its other components.
 /// </summary>
 internal static class ShellSkin
 {
@@ -22,7 +22,10 @@ internal static class ShellSkin
 
     private static ThemeManager? s_theme;
 
-    /// <summary>Reads the skin. The shell's controls can be created once it has returned.</summary>
+    /// <summary>
+    /// Reads the skin and gives it to the kit's touch controls, with the colors of the phone's
+    /// text. A control can be created once it has returned.
+    /// </summary>
     public static void Load()
     {
         ThemeManager theme = new();
@@ -30,6 +33,7 @@ internal static class ShellSkin
             EmbeddedFiles.ReadText($"Themes/{Name}.skin.xml"),
             contentPath => EmbeddedFiles.ReadBytes($"Themes/{contentPath}.bmp"));
         s_theme = theme;
+        TouchSkin.Use(theme, Palette.Text, Palette.DimText, Palette.OffText);
 
         Log.WriteString("[PegasiOS] skin ");
         Log.WriteString(Name);
@@ -41,28 +45,5 @@ internal static class ShellSkin
     {
         ThemeManager theme = s_theme ?? throw new InvalidOperationException("The shell's skin is not loaded.");
         return theme.GetFrame(name);
-    }
-
-    /// <summary>
-    /// Draws a frame that is one picture in the middle of a rectangle of a canvas, at its own
-    /// size and faded: what a control shows of a glyph it cannot be used with now.
-    /// </summary>
-    /// <param name="opacity">From 0, nothing, to 255, the picture as the skin has it.</param>
-    public static void DrawGlyph(Canvas canvas, Frame glyph, int x, int y, int width, int height, byte opacity)
-    {
-        if (glyph.Regions.Length == 0)
-        {
-            return;
-        }
-
-        Frame.Region region = glyph.Regions[0];
-        Aura.UI.Rectangle source = region.SourceRegion;
-        if (region.Texture is null || source is null)
-        {
-            return;
-        }
-
-        Rectangle destination = new(x + ((width - source.Width) / 2), y + ((height - source.Height) / 2), source.Width, source.Height);
-        canvas.DrawImage(region.Texture, destination, new Rectangle(source.Left, source.Top, source.Width, source.Height), opacity);
     }
 }

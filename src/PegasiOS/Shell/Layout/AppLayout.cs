@@ -6,8 +6,8 @@ using System.IO;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
+using Aura.UI.Touch;
 using PegasiOS.Apps;
-using PegasiOS.Shell.Controls;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
 

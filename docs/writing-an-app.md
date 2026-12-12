@@ -63,7 +63,7 @@ Each `Uses` element asks for one interface of the system. Laps reads the up time
 
 ### The layout
 
-The layout is the app's screen. The system builds it with the shell's own controls and draws it: the code never draws. This is `apps/Laps/Laps.xml`:
+The layout is the app's screen. The system builds it with the phone's controls and draws it: the code never draws. This is `apps/Laps/Laps.xml`:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>

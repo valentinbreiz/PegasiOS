@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the Pegasi skin, the pictures the shell's controls are made of.
+"""Draws the Pegasi skin, the pictures the phone's controls are made of: the touch
+controls of the UI kit (Aura.UI) and the shell's own.
 
     scripts/make-skin.py
 
@@ -325,7 +326,7 @@ def frames():
             Frame("button.navigation.home", Picture(96, 8, (WHITE, box(0, 0, 96, 8, 4))), place=("center", "center")),
             Frame("button.navigation.home.disabled", Picture(96, 8, (OFF, box(0, 0, 96, 8, 4))), place=("center", "center")),
         ]),
-        ("Card and ListRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something", [
+        ("Card and CardRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something", [
             Frame("list", rounded(SURFACE, 40, 18), 19, 19, 19, 19),
             Frame("list.selection", rounded(SURFACE_PRESSED, 40, 18), 19, 19, 19, 19),
             Frame("list.separator", Picture(4, 1, (SEPARATOR, box(0, 0, 4, 1))), bottom=1),
@@ -350,7 +351,7 @@ def frames():
             Frame("input.normal", Picture(28, 28, (ACCENT, box(0, 0, 28, 28, 12.5)), (BACKGROUND, box(2, 2, 24, 24, 10.5))), 13, 13, 13, 13),
             Frame("cursor.caret", Picture(3, 4, (WHITE, box(0, 0, 3, 4)))),
         ]),
-        ("Keyboard: a key, the one under the finger, a key that types no character, and what those show", [
+        ("TouchKeyboard: a key, the one under the finger, a key that types no character, and what those show", [
             Frame("button.key.normal", rounded(SURFACE_PRESSED, 24, 10), 11, 11, 11, 11),
             Frame("button.key.pressed", rounded(ACCENT, 24, 10), 11, 11, 11, 11),
             Frame("button.key.quiet", rounded(SURFACE, 24, 10), 11, 11, 11, 11),
@@ -405,7 +406,8 @@ def bmp(sheet):
 XML_HEAD = f"""<?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-  The {SKIN} skin: the frames PegasiOS's shell draws its controls with.
+  The {SKIN} skin: the frames PegasiOS draws its controls with, the touch
+  controls of the UI kit (Aura.UI) and its shell's own.
 
   This file and {SHEET}.bmp are written by scripts/make-skin.py. Do not edit
   them by hand: change the script, run "make skin" and commit all three.
@@ -417,7 +419,7 @@ XML_HEAD = f"""<?xml version="1.0" encoding="utf-8" ?>
 
   The kit loads the frames whose name starts with one of the families of
   controls it knows (button, check, slider, rail, list, window, input, cursor),
-  so the frames of the shell's controls are named within them.
+  so every frame is named within one of them.
 -->
 
 <skin name="{SKIN}">

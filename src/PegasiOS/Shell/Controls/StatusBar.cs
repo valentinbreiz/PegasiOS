@@ -2,6 +2,7 @@
 
 using Aura.UI;
 using Aura.UI.Components;
+using Aura.UI.Touch;
 
 namespace PegasiOS.Shell.Controls;
 

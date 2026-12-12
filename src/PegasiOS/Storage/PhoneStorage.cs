@@ -8,7 +8,6 @@ using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.FileSystem;
 using Cosmos.Kernel.System.FileSystem.Fat;
 using Cosmos.Kernel.System.Storage;
-using PegasiOS.Apps;
 
 namespace PegasiOS.Storage;
 

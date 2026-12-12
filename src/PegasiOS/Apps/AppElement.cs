@@ -65,7 +65,7 @@ internal abstract class AppElement
     /// Replaces the rows of a list by rows that may have a picture and a note, which clears
     /// its selection and its marks.
     /// </summary>
-    public virtual void SetRows(IReadOnlyList<ListItem> rows)
+    public virtual void SetRows(IReadOnlyList<ListRow> rows)
     {
         throw Missing("rows");
     }
@@ -74,7 +74,7 @@ internal abstract class AppElement
     /// Adds rows after the ones a list has. Its selection, its marks and the place it is
     /// scrolled to stay.
     /// </summary>
-    public virtual void AddRows(IReadOnlyList<ListItem> rows)
+    public virtual void AddRows(IReadOnlyList<ListRow> rows)
     {
         throw Missing("rows");
     }

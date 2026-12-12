@@ -12,7 +12,7 @@ A Cosmos kernel is one program in one address space: there is no user mode for a
 
 ### The system draws, the app reacts
 
-An app's screen is a layout file, which the kernel builds with the shell's own controls and draws itself. The code never draws and never runs on its own: the kernel calls it for an event or a timer, and each call returns. The phone has one loop, so a call has to be short, and this keeps it short: the app changes what a few elements show, and the kernel does the rest.
+An app's screen is a layout file, which the kernel builds with the phone's controls and draws itself. The code never draws and never runs on its own: the kernel calls it for an event or a timer, and each call returns. The phone has one loop, so a call has to be short, and this keeps it short: the app changes what a few elements show, and the kernel does the rest.
 
 ### An interface is a permission
 
@@ -35,16 +35,16 @@ flowchart TB
     end
     subgraph kernel["In the kernel"]
         screen["AppScreen<br/>the app on the screen"]
-        layout["AppLayout<br/>the shell's controls"]
-        app["WasmApp<br/>the app interface, events, timers, limits"]
-        interfaces["system, memory, processes, storage, wasm4<br/>what the manifest names"]
+        layout["AppLayout<br/>the UI kit's touch controls"]
+        app["WasmApp<br/>the loaded app: events, timers, limits"]
+        interfaces["app, which every app has<br/>system, memory, processes, storage, wasm4,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
         screen --> app
         app --> engine
+        app --> interfaces
         engine --> module
-        module -.->|imports| app
         module -.->|imports| interfaces
     end
     package -->|embedded in the image| screen
@@ -59,17 +59,18 @@ flowchart TB
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, on the machine that builds |
 | `src/PegasiOS/Resources/Apps/<Name>/` | a built package, which the kernel embeds |
 | `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest |
-| `src/PegasiOS/Shell/Layout/` | builds a layout's controls, and the elements the code reaches by `id` |
+| `src/PegasiOS/Shell/Layout/` | builds a layout's controls, and under `Elements/` the elements the code reaches by `id` |
 | `src/PegasiOS/Shell/Screens/AppScreen.cs` | an app on the screen: loads it, stops it, unloads it |
-| `src/PegasiOS/Apps/Wasm/WasmApp.cs` | a loaded app: the `app` interface, its events, its timers and its limits |
-| `src/PegasiOS/Apps/Wasm/AppAbi.cs`, `WasmText.cs`, `AppWriter.cs` | the border: the names on a module, and how a text or a list crosses |
-| `src/PegasiOS/Apps/Wasm/AppInterfaces.cs` and the `*Interface.cs` files | the interfaces a manifest can ask for |
-| `src/PegasiOS/Hardware/DeviceFacts.cs`, `src/PegasiOS/Apps/PhoneFacts.cs` | what the kernel found of the machine when it started, which `system` hands out |
-| `src/PegasiOS/Apps/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the storage |
+| `src/PegasiOS/Apps/WasmApp.cs` | a loaded app: its events, its timers and its limits |
+| `src/PegasiOS/Apps/IAppView.cs`, `AppElement.cs` | the app's screen as its code reaches it, which a layout is |
+| `src/PegasiOS/Apps/Abi/` | the border: the names on a module (`AppAbi.cs`), and how a text or a list crosses (`AppReader.cs`, `AppWriter.cs`) |
+| `src/PegasiOS/Apps/Interfaces/` | what a module imports: `AppInterface.cs`, the `app` interface every app has, and the `*Interface.cs` a manifest can ask for, which `InterfaceFactory.cs` makes by name |
+| `src/PegasiOS/Hardware/` | what the kernel found of the machine when it started (`PhoneFacts.cs`, which `PhoneFactsReader.cs` reads), which `system` hands out |
+| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the storage |
 | `src/PegasiOS/Processes/` | the phone's processes |
-| `src/PegasiOS/Storage/PhoneStorage.cs` | the phone's volume, over Cosmos's file systems |
-| `src/PegasiOS/Apps/IFileStore.cs`, `FilePath.cs` | what `storage` asks of a volume, and what a path is |
+| `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
+| `../Aura.UI/src/Aura.UI/Touch/` | the touch controls a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
 
 ## From the sources to the image
@@ -91,7 +92,7 @@ When the phone starts, the shell reads the manifest of each package it is told o
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
-1. It builds the layout: the controls, and an element for each `id`. A control is the shell's own: a button, a row, a list, a bar of commands, a dialog. A `Wasm4` gets its console here, with the cartridge it names loaded in it.
+1. It builds the layout: the controls, and an element for each `id`. A control is one of the UI kit's touch controls (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
 2. It reads the module from the image.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
@@ -121,7 +122,7 @@ world program {
 }
 ```
 
-Both sides are written from that file. NetWasm generates the app's side in C#. The kernel's side is written by hand, under `src/PegasiOS/Apps/Wasm/`.
+Both sides are written from that file. NetWasm generates the app's side in C#. The kernel's side is written by hand, under `src/PegasiOS/Apps/Interfaces/`.
 
 NetWasm builds a plain module, not a component, and gives the world's parts these names on it:
 
@@ -148,7 +149,7 @@ A module knows numbers only. The other values cross the border laid out as the c
 
 Two things cross as numbers that mean nothing outside the app:
 
-- An element of the layout. `app.find` answers a number, from 1, that only this app's `WasmApp` resolves. A number the app was never given stops it.
+- An element of the layout. `app.find` answers a number, from 1, that only this app's `AppInterface` resolves. A number the app was never given stops it.
 - An action. `App.On` and `App.Every` keep the app's delegate in a list of the SDK and give the system its place in it. The kernel calls `run` with that number.
 
 ### What the kernel checks
@@ -193,15 +194,16 @@ A tap on a button of an app goes this way:
 
 ```mermaid
 sequenceDiagram
-    participant C as The shell's controls
+    participant C as The controls
     participant L as AppLayout
     participant A as WasmApp
+    participant I as AppInterface
     participant M as The module
     C->>L: a tap on Lap, its Click
     L->>A: Raise("lap")
     A->>M: run(0)
-    M->>A: app.set-items(3, rows)
-    A->>C: the list's new rows
+    M->>I: app.set-items(3, rows)
+    I->>C: the list's new rows
     M-->>A: returns
     Note over A: a fault, an end the app asked for or a control<br/>that changed size is dealt with now
 ```
@@ -332,7 +334,7 @@ flowchart LR
         app["WasmApp"]
         pad["GamePad<br/>a control of the shell"]
         console["Wasm4Console<br/>the memory, the drawing functions"]
-        view["GameView<br/>the console's screen on the panel"]
+        view["Wasm4View<br/>the console's screen on the panel"]
     end
     code -->|runs in| app
     cartridge -->|runs in| console
@@ -436,7 +438,7 @@ The release `global.json` pins has a defect in its collector: it does not see an
 - A cartridge halts the kernel at the first collection after it is loaded: opening the game does, each time.
 - About and the Task Manager ran in each of three boots that opened both, switched to About from the Task Manager, ended it and opened it again, through 23 collections each.
 - Files ran in each of fourteen boots, its scenario played twice: a blank disk set up and a folder made under a name typed on the screen, Files left for the Task Manager and opened again, folders of 42 and of 1100 files scrolled and sorted, entries renamed and deleted, and two disks it could do nothing with, through 5 to 33 collections a boot.
-- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 31 collections each. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
+- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 30 or 31 collections each. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
 
 So on the pinned release a halt can come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next. Every tile of the phone opens an app, so nothing but Home is out of its reach until the pin moves.
 

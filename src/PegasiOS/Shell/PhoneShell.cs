@@ -7,10 +7,12 @@ using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using PegasiOS.Apps;
+using PegasiOS.Apps.Interfaces;
+using PegasiOS.Hardware;
 using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
 using PegasiOS.Shell.Screens;
+using PegasiOS.Storage;
 
 namespace PegasiOS.Shell;
 

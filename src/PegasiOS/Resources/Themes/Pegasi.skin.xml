@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-  The Pegasi skin: the frames PegasiOS's shell draws its controls with.
+  The Pegasi skin: the frames PegasiOS draws its controls with, the touch
+  controls of the UI kit (Aura.UI) and its shell's own.
 
   This file and PegasiSheet.bmp are written by scripts/make-skin.py. Do not edit
   them by hand: change the script, run "make skin" and commit all three.
@@ -13,7 +14,7 @@
 
   The kit loads the frames whose name starts with one of the families of
   controls it knows (button, check, slider, rail, list, window, input, cursor),
-  so the frames of the shell's controls are named within them.
+  so every frame is named within one of them.
 -->
 
 <skin name="Pegasi">
@@ -118,7 +119,7 @@
       <region source="controls" hplacement="center" vplacement="center" x="363" y="159" w="96" h="8" />
     </frame>
 
-    <!-- Card and ListRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something -->
+    <!-- Card and CardRow: the card, the row under the finger, the line between two rows, the arrow of a row that opens something -->
     <frame name="list">
       <region source="controls" hplacement="left" vplacement="top" x="228" y="61" w="19" h="19" />
       <region source="controls" hplacement="stretch" vplacement="top" x="247" y="61" w="2" h="19" />
@@ -273,7 +274,7 @@
       <region source="controls" hplacement="stretch" vplacement="stretch" x="470" y="159" w="3" h="4" />
     </frame>
 
-    <!-- Keyboard: a key, the one under the finger, a key that types no character, and what those show -->
+    <!-- TouchKeyboard: a key, the one under the finger, a key that types no character, and what those show -->
     <frame name="button.key.normal">
       <region source="controls" hplacement="left" vplacement="top" x="170" y="159" w="11" h="11" />
       <region source="controls" hplacement="stretch" vplacement="top" x="181" y="159" w="2" h="11" />

@@ -1,6 +1,6 @@
 // What PegasiOS gives an app, and what it calls in one. This file is the contract between the
 // two: NetWasm writes an app's side of it in C# (apps/sdk/App.props), and the kernel's side is
-// src/PegasiOS/Apps/Wasm. An interface is a permission: an app gets "app", and each of the
+// src/PegasiOS/Apps/Interfaces. An interface is a permission: an app gets "app", and each of the
 // others its package.xml asks for with <Uses interface="..." />.
 package pegasi:os@0.1.0;
 

@@ -8,7 +8,9 @@ using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Parser;
 using Aura.UI.Skin;
+using Aura.UI.Touch;
 using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Layout.Elements;
 using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Layout;
@@ -185,7 +187,7 @@ internal static class LayoutLoader
     {
         CheckAttributes(element, layout);
 
-        List<ListRow> rows = [];
+        List<CardRow> rows = [];
         foreach (NanoXMLNode child in element.SubNodes)
         {
             if (child.Name != "Row")
@@ -200,7 +202,7 @@ internal static class LayoutLoader
                 throw layout.Error($"<{inner.Name}> cannot be in a <Row>: a Row holds nothing.");
             }
 
-            ListRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
+            CardRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
             layout.AddPlacedControl(row);
             rows.Add(row);
 
@@ -259,7 +261,7 @@ internal static class LayoutLoader
         string? id = Attribute(element, "id");
         if (id is not null)
         {
-            layout.Register(new ListElement(id, list));
+            layout.Register(new ListBoxElement(id, list));
         }
 
         return node;
@@ -388,7 +390,7 @@ internal static class LayoutLoader
 
         // The cartridge first: one that is not loaded leaves no control behind.
         Wasm4Console console = layout.LoadCartridge(cartridge);
-        GameView view = new(0, 0, scale);
+        Wasm4View view = new(0, 0, scale);
         ControlNode node = layout.AddControl(view);
         node.HorizontalAlignment = Alignment.Center;
 
