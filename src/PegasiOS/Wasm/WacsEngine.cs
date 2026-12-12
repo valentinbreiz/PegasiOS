@@ -2,10 +2,12 @@
 
 using System;
 using System.IO;
+using FluentValidation;
 using Wacs.Core;
 using Wacs.Core.Runtime;
 using Wacs.Core.Runtime.Types;
 using Wacs.Core.Types;
+using Wacs.Core.Validation;
 
 namespace PegasiOS.Wasm;
 
@@ -28,14 +30,26 @@ internal sealed class WacsEngine : IWasmEngine
 
     public string Name => "WACS";
 
-    public void Validate(byte[] module)
+    public void Validate(byte[] module, Action<int, int>? progress = null)
     {
         try
         {
-            // The call WACS makes itself where it instantiates a module. Of a runtime's
-            // settings it reads the most locals a function may have, which is the same in
-            // both interpreters.
-            Decode(module).ValidateAndThrow(CreateRuntime(true).ExecContext.Attributes);
+            // Of a runtime's settings the validation reads the most locals a function may
+            // have, which is the same in both interpreters.
+            Module decoded = Decode(module);
+            RuntimeAttributes attributes = CreateRuntime(true).ExecContext.Attributes;
+            if (progress is null)
+            {
+                // The call WACS makes itself where it instantiates a module.
+                decoded.ValidateAndThrow(attributes);
+                return;
+            }
+
+            // What that call does, with a selector of rules that says how far the rules are
+            // and leaves out none (WacsValidationWatcher).
+            WacsValidationWatcher watcher = new(decoded, progress);
+            new ModuleValidator(attributes).Validate(decoded, options => options.ThrowOnFailures().UseCustomSelector(watcher));
+            watcher.Finish();
         }
         catch (Exception ex)
         {

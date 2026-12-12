@@ -47,7 +47,7 @@ internal static class AppAbi
     public const int ListRowSize = ListRowTextsOffset + (ListRowTexts * 2 * sizeof(int));
 
     /// <summary>How many cases "row-icon" has.</summary>
-    public const int RowIcons = 8;
+    public const int RowIcons = 9;
 
     /// <summary>The module name an app imports the functions of an interface of the world from.</summary>
     /// <param name="name">The interface's name, as the world and a manifest give it ("processes").</param>

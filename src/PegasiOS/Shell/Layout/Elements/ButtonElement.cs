@@ -5,12 +5,12 @@ using PegasiOS.Apps;
 
 namespace PegasiOS.Shell.Layout.Elements;
 
-/// <summary>A Button of a layout: its text.</summary>
+/// <summary>A Button of a layout: its text, and how far what it started is.</summary>
 internal sealed class ButtonElement : AppElement
 {
-    private readonly TouchButton _button;
+    private readonly ProgressButton _button;
 
-    public ButtonElement(string id, TouchButton button) : base(id, "Button")
+    public ButtonElement(string id, ProgressButton button) : base(id, "Button")
     {
         _button = button;
     }
@@ -27,5 +27,10 @@ internal sealed class ButtonElement : AppElement
     public override string GetText()
     {
         return _button.Text;
+    }
+
+    public override void SetProgress(int hundredths)
+    {
+        _button.Progress = hundredths < 0 ? ProgressButton.None : hundredths;
     }
 }
