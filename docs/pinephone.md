@@ -68,7 +68,7 @@ What a driver has to talk to, from the Components page of the documentation.
 | 3 GB of RAM | `-m 3072M` |
 | 720x1440 panel (portrait) | virtio-gpu, `xres=720,yres=1440` |
 | Goodix touchscreen | virtio mouse: the pointer is the finger, a click is a tap |
-| 32 GB eMMC | a 32 GB sparse image on virtio-blk |
+| 32 GB eMMC | `emmc.img`, a 32 GB sparse image on virtio-blk, blank until Files sets it up |
 | serial console on the jack | PL011 UART on stdio |
 | U-Boot, device tree | EDK2 UEFI firmware, Limine, ACPI |
 | modem, Wi-Fi, Bluetooth, cameras, sensors, battery | absent |
@@ -77,7 +77,7 @@ What the About app reports on this VM (Cosmos 3.0.97):
 
 - Display: `720x1440 virtio-gpu`.
 - CPU: one core online. Cosmos 3.0.97 counts a single CPU on ARM64 (`ARM64PlatformInitializer.GetCpuCount` returns 1), so the three others are never started.
-- Memory: 2783 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
+- Memory: 2780 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
 - Storage: `vblk0`, 32 GB.
 - Touch: `virtio-mouse`. Cosmos's pointer manager takes the buttons of an absolute device and not its position (`MouseManager.HandleAbsolute`), so a tablet or a touch device would not move the pointer: the VM uses a relative mouse.
 

@@ -10,6 +10,7 @@ using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
 using PegasiOS.Shell;
+using PegasiOS.Storage;
 using Sys = Cosmos.Kernel.System;
 
 namespace PegasiOS;
@@ -42,11 +43,11 @@ public class Kernel : Sys.Kernel
             MouseManager.SetScreenSize(canvas.Width, canvas.Height);
             MouseManager.SetPosition(canvas.Width / 2, canvas.Height / 2);
 
-            // The kit starts with its own skin, which its components keep. The shell's controls
-            // take their frames from the shell's.
+            // The kit starts with its own skin, which its desktop components keep. Its touch
+            // controls and the shell's own take their frames from the shell's skin.
             Gui.Initialize(canvas, PCScreenFont.DefaultFont);
             ShellSkin.Load();
-            _shell = new PhoneShell(canvas, DeviceFacts.Read(canvas));
+            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), PhoneStorage.Open());
 
             Log.WriteString("[PegasiOS] panel ");
             Log.WriteNumber(canvas.Width);

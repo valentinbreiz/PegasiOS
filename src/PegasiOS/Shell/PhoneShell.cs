@@ -7,10 +7,12 @@ using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using PegasiOS.Apps;
+using PegasiOS.Apps.Interfaces;
+using PegasiOS.Hardware;
 using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
 using PegasiOS.Shell.Screens;
+using PegasiOS.Storage;
 
 namespace PegasiOS.Shell;
 
@@ -30,7 +32,7 @@ internal sealed class PhoneShell
     /// The folders under Resources/ of the phone's apps, in the order of their tiles. Every
     /// tile opens a package: the shell has no screen of its own but Home.
     /// </summary>
-    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager"];
+    private static readonly string[] s_packages = ["Apps/About", "Apps/CosmicInw4ders", "Apps/TaskManager", "Apps/Files"];
 
     private readonly Canvas _canvas;
     private readonly StatusBar _statusBar;
@@ -58,17 +60,20 @@ internal sealed class PhoneShell
     /// <summary>The phone's processes: the shell, and each app whose code is loaded.</summary>
     public ProcessTable Processes { get; } = new();
 
-    /// <summary>What the kernel found of the machine, for the apps that ask the system.</summary>
-    public PhoneFacts Facts { get; }
+    /// <summary>
+    /// What the interfaces of the system work on, for the apps that ask for them: the
+    /// processes, what the kernel found of the machine, the phone's storage.
+    /// </summary>
+    public PhoneServices Services { get; }
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts)
+    public PhoneShell(Canvas canvas, PhoneFacts facts, IFileStore storage)
     {
         _canvas = canvas;
         Width = canvas.Width;
         Height = canvas.Height;
-        Facts = facts;
+        Services = new PhoneServices(Processes, facts, storage);
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
@@ -117,10 +122,25 @@ internal sealed class PhoneShell
         Show(screen);
     }
 
-    /// <summary>Returns to the screen the current one was opened from. Nothing on the home screen.</summary>
+    /// <summary>
+    /// Back was pressed: the screen shown does what it has to do of it, and when it has
+    /// nothing, the shell returns to the screen it was opened from. Nothing on the home screen.
+    /// </summary>
     public void Back()
     {
-        if (_history.Count <= 1)
+        if (_history.Count > 1 && !Current.TakesBack())
+        {
+            Leave(Current);
+        }
+    }
+
+    /// <summary>
+    /// Returns from a screen to the one it was opened from, without asking it. Nothing when it
+    /// is not the one shown, or is the home screen.
+    /// </summary>
+    public void Leave(Screen screen)
+    {
+        if (_history.Count <= 1 || !ReferenceEquals(screen, Current))
         {
             return;
         }
@@ -131,14 +151,14 @@ internal sealed class PhoneShell
     }
 
     /// <summary>
-    /// Takes a screen out of the history, for an app that ended: Back from it when it is the
-    /// one shown, else Back will not return to it.
+    /// Takes a screen out of the history, for an app that ended: the shell leaves it when it
+    /// is the one shown, else Back will not return to it.
     /// </summary>
     public void Close(Screen screen)
     {
         if (ReferenceEquals(screen, Current))
         {
-            Back();
+            Leave(screen);
             return;
         }
 
@@ -242,8 +262,10 @@ internal sealed class PhoneShell
 
     private void Show(Screen screen)
     {
-        screen.Shown();
+        // Shown after it is shown: showing a screen shows every control it holds, and the
+        // screen then hides the ones that were hidden.
         screen.Visible = true;
+        screen.Shown();
         screen.MarkDirty();
         _navigationBar.CanGoBack = _history.Count > 1;
 

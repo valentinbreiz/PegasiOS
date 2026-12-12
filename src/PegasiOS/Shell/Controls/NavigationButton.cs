@@ -2,18 +2,9 @@
 
 using System.Drawing;
 using Aura.UI.Skin;
+using Aura.UI.Touch;
 
 namespace PegasiOS.Shell.Controls;
-
-/// <summary>Which glyph of the skin a button of the navigation bar shows.</summary>
-internal enum NavigationGlyph
-{
-    /// <summary>An arrow head pointing left.</summary>
-    Back,
-
-    /// <summary>A short horizontal pill.</summary>
-    Home
-}
 
 /// <summary>
 /// A button of the navigation bar: a glyph of the shell's skin instead of a text, on the bar's

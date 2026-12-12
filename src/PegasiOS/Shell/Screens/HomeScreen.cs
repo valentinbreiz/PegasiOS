@@ -3,6 +3,7 @@
 using System;
 using Aura.UI.Components;
 using Aura.UI.Layout;
+using Aura.UI.Touch;
 using PegasiOS.Shell.Controls;
 
 namespace PegasiOS.Shell.Screens;

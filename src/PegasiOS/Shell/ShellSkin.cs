@@ -2,17 +2,18 @@
 
 using System;
 using Aura.UI.Skin;
+using Aura.UI.Touch;
 using Cosmos.Kernel.System.Diagnostics;
 
 namespace PegasiOS.Shell;
 
 /// <summary>
-/// The skin of the shell: the frames its controls are drawn with. A frame is a picture, or
-/// several that stretch around a middle, cut from one sheet. The sheet and the XML that names
-/// the frames are embedded in the kernel, in the skin format of the UI kit, whose ThemeManager
-/// reads them; scripts/make-skin.py draws both. The kit's own components (the AuraButton and
-/// the TextBox of a layout) keep the kit's skin: this one holds what the shell's
-/// controls need and nothing else.
+/// The skin of the shell: the frames the phone's controls are drawn with. A frame is a
+/// picture, or several that stretch around a middle, cut from one sheet. The sheet and the XML
+/// that names the frames are embedded in the kernel, in the skin format of the UI kit, whose
+/// ThemeManager reads them; scripts/make-skin.py draws both. The skin has the frames the
+/// kit's touch controls ask for (<see cref="TouchSkin"/>) and those of the shell's own
+/// controls, and nothing else. The kit keeps its own skin for its other components.
 /// </summary>
 internal static class ShellSkin
 {
@@ -21,7 +22,10 @@ internal static class ShellSkin
 
     private static ThemeManager? s_theme;
 
-    /// <summary>Reads the skin. The shell's controls can be created once it has returned.</summary>
+    /// <summary>
+    /// Reads the skin and gives it to the kit's touch controls, with the colors of the phone's
+    /// text. A control can be created once it has returned.
+    /// </summary>
     public static void Load()
     {
         ThemeManager theme = new();
@@ -29,6 +33,7 @@ internal static class ShellSkin
             EmbeddedFiles.ReadText($"Themes/{Name}.skin.xml"),
             contentPath => EmbeddedFiles.ReadBytes($"Themes/{contentPath}.bmp"));
         s_theme = theme;
+        TouchSkin.Use(theme, Palette.Text, Palette.DimText, Palette.OffText);
 
         Log.WriteString("[PegasiOS] skin ");
         Log.WriteString(Name);

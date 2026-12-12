@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Aura.UI;
+using Aura.UI.Touch;
 using Cosmos.Kernel.System.Input;
 using PegasiOS.Apps;
 
@@ -44,7 +45,7 @@ internal sealed class GamePad : Container
         (Key.C, PadButtons.B)
     ];
 
-    private readonly (PadButton Control, PadButtons Button)[] _buttons;
+    private readonly (GamePadButton Control, PadButtons Button)[] _buttons;
 
     /// <summary>For each key of <see cref="s_keys"/>, until when it holds its button, in Stopwatch ticks.</summary>
     private readonly long[] _keyHeldUntil = new long[s_keys.Length];
@@ -55,7 +56,7 @@ internal sealed class GamePad : Container
         get
         {
             PadButtons held = PadButtons.None;
-            foreach ((PadButton Control, PadButtons Button) button in _buttons)
+            foreach ((GamePadButton Control, PadButtons Button) button in _buttons)
             {
                 if (button.Control.Held)
                 {
@@ -84,15 +85,15 @@ internal sealed class GamePad : Container
         // The first the outer and upper one of the two, as a right thumb finds them.
         _buttons =
         [
-            (new PadButton("^", DirectionSize, 0, DirectionSize, DirectionSize), PadButtons.Up),
-            (new PadButton("<", 0, DirectionSize, DirectionSize, DirectionSize), PadButtons.Left),
-            (new PadButton(">", DirectionSize * 2, DirectionSize, DirectionSize, DirectionSize), PadButtons.Right),
-            (new PadButton("v", DirectionSize, DirectionSize * 2, DirectionSize, DirectionSize), PadButtons.Down),
-            (new PadButton(first, width - ActionSize, PadHeight - ActionSize - ActionGap, ActionSize, ActionSize), PadButtons.A),
-            (new PadButton(second, width - (ActionSize * 2) - ActionGap, PadHeight - ActionSize, ActionSize, ActionSize), PadButtons.B)
+            (new GamePadButton("^", DirectionSize, 0, DirectionSize, DirectionSize), PadButtons.Up),
+            (new GamePadButton("<", 0, DirectionSize, DirectionSize, DirectionSize), PadButtons.Left),
+            (new GamePadButton(">", DirectionSize * 2, DirectionSize, DirectionSize, DirectionSize), PadButtons.Right),
+            (new GamePadButton("v", DirectionSize, DirectionSize * 2, DirectionSize, DirectionSize), PadButtons.Down),
+            (new GamePadButton(first, width - ActionSize, PadHeight - ActionSize - ActionGap, ActionSize, ActionSize), PadButtons.A),
+            (new GamePadButton(second, width - (ActionSize * 2) - ActionGap, PadHeight - ActionSize, ActionSize, ActionSize), PadButtons.B)
         ];
 
-        foreach ((PadButton Control, PadButtons Button) button in _buttons)
+        foreach ((GamePadButton Control, PadButtons Button) button in _buttons)
         {
             AddChild(button.Control);
         }

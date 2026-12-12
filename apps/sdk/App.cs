@@ -47,6 +47,17 @@ public static class App
         AppImports.Every((uint)milliseconds, Add(action));
     }
 
+    /// <summary>
+    /// Leaves the app's screen for the one it was opened from, once the action that asked
+    /// returns. The app stays loaded. An app whose layout names an event for Back
+    /// (onBack="back" on its Screen) is the one that leaves its screen: Back runs that event
+    /// and nothing else.
+    /// </summary>
+    public static void Leave()
+    {
+        AppImports.Leave();
+    }
+
     /// <summary>Writes a line to the system's log, after the app's name.</summary>
     public static void Log(string text)
     {
