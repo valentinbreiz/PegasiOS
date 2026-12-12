@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Builds the apps that come as packages: each folder of apps/ with a package.xml becomes
-# src/PegasiOS/Resources/Apps/<Name>/, which the kernel embeds: its manifest, its layout, its
-# code compiled to WebAssembly, and the cartridges it comes with (the *.wasm files of its
-# folder, which a Wasm4 of its layout names). Run it after a change under apps/, and commit what it
-# wrote with the change: the kernel's own build does not run it, so it needs none of this.
+# Builds the apps' packages: each folder of apps/ with a package.xml becomes a folder with its
+# manifest, its layout, its code compiled to WebAssembly, and the cartridges it comes with (the
+# *.wasm files of its folder, which a Wasm4 of its layout names).
 #
-#   scripts/build-apps.sh                      the apps of apps/, into the kernel's resources
-#   scripts/build-apps.sh <folder> <output>    the apps of another folder, into another one
+# The apps the phone comes with go to src/PegasiOS/Resources/Apps/<Name>/, which the kernel
+# embeds: they are the ones src/PegasiOS/Packages/BuiltInPackages.cs names. The others go to
+# packages/<Name>/, which scripts/publish-apps.sh publishes to the online repository the Store
+# installs them from. Run it after a change under apps/, and commit what it wrote with the
+# change: the kernel's own build does not run it, so it needs none of this.
+#
+#   scripts/build-apps.sh                      the apps of apps/, each where it belongs
+#   scripts/build-apps.sh <folder> <output>    the apps of another folder, all into another one
 #
 # An app's code is C# with .NET's own types, compiled by NetWasm (github.com/zion-sati/netwasm)
 # into one module that carries what it uses of them: a core library, a runtime and a garbage
@@ -27,7 +31,19 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="$ROOT/apps/sdk"
 VALIDATOR="$ROOT/src/PegasiOS.WasmValidator"
 APPS="${1:-$ROOT/apps}"
-OUTPUT="${2:-$ROOT/src/PegasiOS/Resources/Apps}"
+OUTPUT="${2:-}"
+
+# The apps the phone comes with: the packages of the kernel's image, as the kernel lists them
+# ("Apps/About", "Apps/Store"). One list for the two: a package the kernel names is in its
+# image.
+BUILT_IN_SOURCE="$ROOT/src/PegasiOS/Packages/BuiltInPackages.cs"
+BUILT_IN=" $(sed -n 's/.*s_folders = \[\(.*\)\];.*/\1/p' "$BUILT_IN_SOURCE" | tr -d '",' | sed 's|Apps/||g') "
+if [ -z "${BUILT_IN// /}" ]; then
+    echo "$BUILT_IN_SOURCE: no list of the image's packages (s_folders)." >&2
+    exit 1
+fi
+IMAGE="$ROOT/src/PegasiOS/Resources/Apps"
+REPOSITORY="$ROOT/packages"
 
 NETWASM="$(sed -n 's/.*"NetWasm\.Sdk"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/global.json")"
 notices=""
@@ -35,8 +51,20 @@ notices=""
 for manifest in "$APPS"/*/package.xml; do
     source="$(dirname "$manifest")"
     name="$(basename "$source")"
-    target="$OUTPUT/$name"
     work="$source/obj/wasm"
+
+    # Where the package goes, and where it must not stay when it changed sides.
+    stale=""
+    if [ -n "$OUTPUT" ]; then
+        target="$OUTPUT/$name"
+    elif [[ "$BUILT_IN" == *" $name "* ]]; then
+        target="$IMAGE/$name"
+        stale="$REPOSITORY/$name"
+    else
+        target="$REPOSITORY/$name"
+        stale="$IMAGE/$name"
+    fi
+    outputs="${outputs:-}$(dirname "$target")"$'\n'
 
     rm -rf "$work"
     mkdir -p "$work"
@@ -66,13 +94,14 @@ for manifest in "$APPS"/*/package.xml; do
     # The package is replaced once its module is built and valid: a build that fails leaves
     # the one that was there.
     rm -rf "$target"
+    [ -z "$stale" ] || rm -rf "$stale"
     mkdir -p "$target"
     install -m 644 "$work/$name.wasm" "$target/main.wasm"
     cp "$source"/*.xml "$target/"
     for cartridge in "${cartridges[@]}"; do
         install -m 644 "$cartridge" "$target/"
     done
-    echo "$name: main.wasm $(stat -c %s "$target/main.wasm") bytes, $(ls "$target" | tr '\n' ' ')"
+    echo "${target#"$ROOT/"}: main.wasm $(stat -c %s "$target/main.wasm") bytes, $(ls "$target" | tr '\n' ' ')"
 
     if [ -z "$notices" ]; then
         packages="$(dotnet msbuild "$source/$name.csproj" -p:PegasiSdk="$SDK/" -getProperty:NuGetPackageRoot)"
@@ -81,8 +110,12 @@ for manifest in "$APPS"/*/package.xml; do
 done
 
 # What every module carries of NetWasm's runtime, and of the libraries that runtime is built
-# on, comes with notices: they go where the modules go, into the kernel's image.
+# on, comes with notices: they go where the modules go, into the kernel's image and beside the
+# packages that are published.
 if [ -n "$notices" ]; then
-    install -m 644 "$notices" "$OUTPUT/NOTICES.txt"
-    echo "NOTICES.txt: the notices of NetWasm's runtime $NETWASM, $(wc -l < "$OUTPUT/NOTICES.txt") lines"
+    while IFS= read -r output; do
+        [ -n "$output" ] || continue
+        install -m 644 "$notices" "$output/NOTICES.txt"
+        echo "${output#"$ROOT/"}/NOTICES.txt: the notices of NetWasm's runtime $NETWASM, $(wc -l < "$output/NOTICES.txt") lines"
+    done <<< "$(printf '%s' "${outputs:-}" | sort -u)"
 fi

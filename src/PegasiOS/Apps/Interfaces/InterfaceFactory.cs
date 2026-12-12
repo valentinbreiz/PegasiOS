@@ -38,6 +38,8 @@ internal static class InterfaceFactory
                 return ProcessesInterface.Create(services.Processes, Clock, CountThreads, writer);
             case StorageInterface.Name:
                 return StorageInterface.Create(services.Storage, writer);
+            case PackagesInterface.Name:
+                return PackagesInterface.Create(services.Packages, writer, element, services.ShowFrame);
             case Wasm4Interface.Name:
                 return Wasm4Interface.Create(element);
             default:

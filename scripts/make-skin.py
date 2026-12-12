@@ -254,6 +254,7 @@ def list_icons():
     notes = union(
         disc(20, 38, 4), disc(34, 35, 4), box(22, 19, 3, 19), box(36, 16, 3, 19),
         polygon((22, 17), (39, 14), (39, 20), (22, 23)))
+    squares = union(box(14, 14, 12, 12, 3.5), box(30, 14, 12, 12, 3.5), box(14, 30, 12, 12, 3.5), box(30, 30, 12, 12, 3.5))
     return [
         Frame("list.icon.folder", icon(ACCENT, (WHITE, folder))),
         Frame("list.icon.file", icon(PAPER, (WHITE, PAGE), (PAPER_FOLD, PAGE_FOLD))),
@@ -262,6 +263,7 @@ def list_icons():
         Frame("list.icon.picture", icon(TILES[1], (WHITE, picture_frame), (TILES[1], union(hills, disc(21, 23, 2))))),
         Frame("list.icon.music", icon(TILES[2], (WHITE, notes))),
         Frame("list.icon.video", icon(VIDEO, (WHITE, box(12, 17, 32, 22, 5)), (VIDEO, polygon((24, 21), (34, 28), (24, 35))))),
+        Frame("list.icon.app", icon(ACCENT, (WHITE, squares))),
     ]
 
 
@@ -273,6 +275,8 @@ def command_glyphs():
     bin_body = cut(polygon((10, 14), (30, 14), (28, 35), (12, 35)), union(box(15.5, 18, 3, 13, 1.5), box(21.5, 18, 3, 13, 1.5)))
     pencil = union(stroke(8, (14, 26), (27, 13)), polygon((7, 33), (8.5, 24.5), (15.5, 31.5)))
     drive = union(outline(box(5, 11, 30, 18, 5), 3), disc(28, 20, 2), box(10, 18.5, 10, 3, 1.5))
+    # Three quarters of a ring, and an arrow head where it stops, at the top.
+    turn = union(cut(outline(disc(20, 20, 13), 3.5), box(20, 0, 20, 20)), polygon((19, 2), (28, 8.25), (19, 14.5)))
     shapes = {
         "new-folder": cut(folder, plus),
         "select": union(outline(square, 3), TICK),
@@ -282,6 +286,7 @@ def command_glyphs():
         "rename": pencil,
         "cancel": union(stroke(3.5, (10, 10), (30, 30)), stroke(3.5, (30, 10), (10, 30))),
         "set-up": drive,
+        "refresh": turn,
     }
     return [Frame(f"button.command.{name}", Picture(GLYPH, GLYPH, (WHITE, shape)), place=("center", "center")) for name, shape in shapes.items()]
 

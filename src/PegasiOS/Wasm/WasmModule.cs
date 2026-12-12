@@ -16,9 +16,11 @@ internal sealed class WasmModule
 
     /// <summary>
     /// True when the kernel's engine (<see cref="WasmEngines"/>) validated these very bytes
-    /// already: it then loads them without validating them again. That is true of nothing but
-    /// a file of the kernel's image, which the build validates (EmbeddedFiles.ReadModule).
-    /// False for bytes from anywhere else: the engine validates them when it loads them.
+    /// already: it then loads them without validating them again. That is true of a file of
+    /// the kernel's image, which the build validates (EmbeddedFiles.ReadModule), and of the
+    /// bytes the kernel validated itself since it started and kept: a module of an installed
+    /// package (ArchivePackageFiles.ReadModule). False for bytes from anywhere else: the
+    /// engine validates them when it loads them.
     /// </summary>
     public bool Validated { get; }
 

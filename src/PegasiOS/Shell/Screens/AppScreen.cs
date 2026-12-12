@@ -21,6 +21,11 @@ namespace PegasiOS.Shell.Screens;
 /// its screen is first opened, runs while the screen is shown and waits where it was while
 /// another one is. It is a process the Task Manager lists, and can end.
 /// <para>
+/// The code of a package that was installed is validated the first time it is read since the
+/// kernel started, which takes seconds: the screen says that the app is opening first, in a
+/// frame of its own.
+/// </para>
+/// <para>
 /// An app whose code stops (a trap, a call the system refused) keeps its last picture, with
 /// the reason under it: the shell goes on. Opening it again starts it again.
 /// </para>
@@ -38,11 +43,13 @@ internal sealed class AppScreen : Screen
     /// <summary>The most lines the reason an app is not running takes on the screen. The log has all of it.</summary>
     private const int NoticeLines = 4;
 
-    private readonly AppPackage _package;
     private readonly IWasmEngine _engine = WasmEngines.Create();
 
     private AppLayout? _layout;
     private WasmApp? _app;
+
+    /// <summary>The title at the top of the app's screen: the layout's, or the one of the page it shows.</summary>
+    private ScaledLabel? _title;
 
     /// <summary>What shows the layout's dialogs over the screen, null for a layout that has none.</summary>
     private DialogLayer? _dialogs;
@@ -56,30 +63,23 @@ internal sealed class AppScreen : Screen
     /// <summary>The app asked for its own end while its code ran: it goes once that code returned.</summary>
     private bool _ending;
 
-    private AppScreen(PhoneShell shell, AppPackage package) : base(shell, package.DisplayName)
+    /// <summary>The screen says that the app is opening: its code is read in the next pass.</summary>
+    private bool _opening;
+
+    /// <summary>The package the app is of.</summary>
+    public AppPackage Package { get; }
+
+    public AppScreen(PhoneShell shell, AppPackage package) : base(shell, package.DisplayName)
     {
-        _package = package;
+        Package = package;
     }
 
-    /// <summary>
-    /// The screen of the package embedded under a folder. Null, with the reason in the log,
-    /// when its manifest cannot be read.
-    /// </summary>
-    public static AppScreen? Create(PhoneShell shell, string folder)
+    /// <summary>The app's package left the phone: the app ends, and its screen is freed.</summary>
+    public void Retire()
     {
-        try
-        {
-            return new AppScreen(shell, AppPackage.Load(folder));
-        }
-        catch (Exception ex)
-        {
-            Log.WriteString("[PegasiOS] package ");
-            Log.WriteString(folder);
-            Log.WriteString(": ");
-            Log.WriteString(ex.Message);
-            Log.WriteString("\n");
-            return null;
-        }
+        Unload();
+        Shell.Close(this);
+        Dispose();
     }
 
     /// <summary>An app that stopped, or could not be loaded, is tried again when its screen is opened again.</summary>
@@ -184,6 +184,21 @@ internal sealed class AppScreen : Screen
     {
         if (!_loaded)
         {
+            if (!Package.IsValidated && !_opening)
+            {
+                // Reading the code will take seconds: a frame says so first.
+                _opening = true;
+                Add(new Label($"Opening {Package.DisplayName}...", Palette.DimText, 0, 0), Alignment.Start);
+                Arrange();
+                return;
+            }
+
+            if (_opening)
+            {
+                _opening = false;
+                RemoveControls();
+            }
+
             _loaded = true;
             Load();
             return;
@@ -221,7 +236,15 @@ internal sealed class AppScreen : Screen
         }
         else
         {
-            if (layout.ChangedSincePlaced())
+            // The page shown may be another, with a title of its own.
+            bool retitled = false;
+            if (_title is ScaledLabel title && title.Text != layout.ShownTitle)
+            {
+                title.Text = layout.ShownTitle;
+                retitled = true;
+            }
+
+            if (retitled || layout.ChangedSincePlaced())
             {
                 Place(layout);
             }
@@ -261,15 +284,28 @@ internal sealed class AppScreen : Screen
         AppLayout? layout = null;
         try
         {
-            layout = AppLayout.Parse(_package.Layout, _package.ReadLayout(), ContentWidth, LoadCartridge);
+            layout = AppLayout.Parse(Package.Layout, Package.ReadLayout(), ContentWidth, LoadCartridge);
 
-            WasmModule module = _package.ReadModule();
+            // The code of an installed package is validated here, the first time it is read.
+            bool validated = Package.IsValidated;
             long start = Stopwatch.GetTimestamp();
-            WasmApp app = new(_engine, module, layout, _package.Interfaces, Shell.Services, WriteLine);
+            WasmModule module = Package.ReadModule();
             long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
+            if (!validated)
+            {
+                Log.WriteString("[PegasiOS] app ");
+                Log.WriteString(Package.Name);
+                Log.WriteString(": validated in ");
+                Log.WriteNumber(milliseconds);
+                Log.WriteString(" ms\n");
+            }
+
+            start = Stopwatch.GetTimestamp();
+            WasmApp app = new(_engine, module, layout, Package.Interfaces, Shell.Services, WriteLine);
+            milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
             // The app is whole: its layout goes on the screen, and its dialogs over it.
-            AddTitle(layout.Title);
+            _title = AddTitle(layout.ShownTitle);
             foreach (Component control in layout.Controls)
             {
                 AddChild(control);
@@ -295,7 +331,7 @@ internal sealed class AppScreen : Screen
             Shell.Processes.Foreground = Process;
 
             Log.WriteString("[PegasiOS] app ");
-            Log.WriteString(_package.Name);
+            Log.WriteString(Package.Name);
             Log.WriteString(": ");
             Log.WriteNumber(module.Bytes.Length);
             Log.WriteString(" bytes, loaded by ");
@@ -310,7 +346,7 @@ internal sealed class AppScreen : Screen
             if (app.Fault is null)
             {
                 Log.WriteString("[PegasiOS] app ");
-                Log.WriteString(_package.Name);
+                Log.WriteString(Package.Name);
                 Log.WriteString(": started in ");
                 Log.WriteNumber(milliseconds);
                 Log.WriteString(" ms\n");
@@ -342,18 +378,18 @@ internal sealed class AppScreen : Screen
     /// <exception cref="WasmException">The file is not a cartridge the console can run.</exception>
     private Wasm4Console LoadCartridge(string file)
     {
-        if (!_package.Uses(Wasm4Interface.Name))
+        if (!Package.Uses(Wasm4Interface.Name))
         {
             throw new InvalidDataException($"the package does not use the interface '{Wasm4Interface.Name}'.");
         }
 
-        WasmModule cartridge = _package.ReadModule(file);
+        WasmModule cartridge = Package.ReadModule(file);
         long start = Stopwatch.GetTimestamp();
         Wasm4Console console = new(_engine, cartridge, WriteLine, Wasm4Interface.FrameBudget);
         long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
         Log.WriteString("[PegasiOS] app ");
-        Log.WriteString(_package.Name);
+        Log.WriteString(Package.Name);
         Log.WriteString(": cartridge ");
         Log.WriteString(file);
         Log.WriteString(": ");
@@ -394,7 +430,7 @@ internal sealed class AppScreen : Screen
         EndProcess();
 
         Log.WriteString("[PegasiOS] app ");
-        Log.WriteString(_package.Name);
+        Log.WriteString(Package.Name);
         Log.WriteString(": ");
         Log.WriteString(what);
         Log.WriteString(reason);
@@ -410,9 +446,11 @@ internal sealed class AppScreen : Screen
     {
         _app = null;
         _layout = null;
+        _title = null;
         _dialogs = null;
         _loaded = false;
         _ending = false;
+        _opening = false;
         EndProcess();
         RemoveControls();
     }
@@ -435,7 +473,7 @@ internal sealed class AppScreen : Screen
     private void WriteLine(string line)
     {
         Log.WriteString("[");
-        Log.WriteString(_package.Name);
+        Log.WriteString(Package.Name);
         Log.WriteString("] ");
         Log.WriteString(line);
         Log.WriteString("\n");

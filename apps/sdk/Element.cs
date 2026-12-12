@@ -15,6 +15,9 @@ public readonly struct Element
 
     private readonly uint _number;
 
+    /// <summary>The number the system knows the element by, for a function of another interface that takes an element.</summary>
+    internal uint Number => _number;
+
     /// <summary>The row selected in a ListBox, from 0, or -1 for none. Setting it raises no event.</summary>
     public int SelectedIndex
     {
@@ -48,8 +51,8 @@ public readonly struct Element
 
     /// <summary>
     /// Sets what a Label, a Button or a Command says, the value on the right of a Row, the
-    /// text a TextField holds, what a Dialog says under its title, or what a ListBox says
-    /// while it has no row.
+    /// text a TextField holds, what a Dialog says under its title, what a ListBox says while
+    /// it has no row, or the title the screen has while a Page is shown.
     /// </summary>
     public void SetText(string text)
     {
@@ -116,8 +119,8 @@ public readonly struct Element
     }
 
     /// <summary>
-    /// Shows a CommandBar, or opens a Dialog over the screen, in place of the one that is
-    /// open. It raises no event.
+    /// Shows a CommandBar, shows a Page in place of the one that is shown, or opens a Dialog
+    /// over the screen, in place of the one that is open. It raises no event.
     /// </summary>
     public void Show()
     {
@@ -126,7 +129,7 @@ public readonly struct Element
 
     /// <summary>
     /// Hides a CommandBar, whose place the other elements take, or closes a Dialog. It raises
-    /// no event.
+    /// no event. A Page is not hidden: showing another takes its place.
     /// </summary>
     public void Hide()
     {

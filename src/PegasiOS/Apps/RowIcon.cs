@@ -17,5 +17,6 @@ internal enum RowIcon
     Music,
     Picture,
     Text,
-    Video
+    Video,
+    App
 }

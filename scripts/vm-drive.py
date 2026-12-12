@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots PegasiOS headless in the PinePhone VM, drives it and takes screenshots.
 
-    scripts/vm-drive.py --out DIR [--emmc PATH] [--wait-for TEXT] [--boot-timeout S] STEP...
+    scripts/vm-drive.py --out DIR [--emmc PATH] [--offline] [--wait-for TEXT] [--boot-timeout S] STEP...
 
 Each STEP runs in order once the serial log shows the boot marker:
 
@@ -18,6 +18,9 @@ the log holds no kernel panic.
 The phone's disk is emmc.img, in the repository, and keeps what a run leaves on it.
 --emmc PATH boots on another image, created blank when it is not there: a run that
 must start from a disk it knows gives one of its own.
+
+The VM has a network, through which the Store reaches the online repository of apps.
+--offline boots without one, as the phone itself is today.
 """
 
 import argparse
@@ -169,6 +172,7 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--iso")
     parser.add_argument("--emmc")
+    parser.add_argument("--offline", action="store_true")
     parser.add_argument("--wait-for", default="[PegasiOS] ready")
     parser.add_argument("--boot-timeout", type=float, default=120)
     parser.add_argument("steps", nargs="*")
@@ -186,6 +190,8 @@ def main():
         command += ["--iso", args.iso]
     if args.emmc:
         command += ["--emmc", args.emmc]
+    if args.offline:
+        command.append("--offline")
     command += ["--", "-qmp", f"unix:{qmp_path},server=on,wait=off"]
 
     qemu = subprocess.Popen(command, stdin=subprocess.DEVNULL)

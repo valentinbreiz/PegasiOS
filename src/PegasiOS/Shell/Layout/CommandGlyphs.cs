@@ -12,7 +12,7 @@ internal static class CommandGlyphs
 {
     private const string FramePrefix = "button.command.";
 
-    private static readonly string[] s_names = ["new-folder", "select", "select-all", "sort", "delete", "rename", "cancel", "set-up"];
+    private static readonly string[] s_names = ["new-folder", "select", "select-all", "sort", "delete", "rename", "cancel", "set-up", "refresh"];
 
     /// <summary>The picture of that name, null when the system has none.</summary>
     public static Frame? Find(string name)

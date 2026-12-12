@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module, which the kernel embeds in its image. Every tile of the home screen opens one: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, a game console in an app, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with two, About and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -37,7 +37,7 @@ flowchart TB
         screen["AppScreen<br/>the app on the screen"]
         layout["AppLayout<br/>the UI kit's touch controls"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
-        interfaces["app, which every app has<br/>system, memory, processes, storage, wasm4,<br/>which the manifest names"]
+        interfaces["app, which every app has<br/>system, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -56,9 +56,13 @@ flowchart TB
 | `apps/sdk/` | the app's side of the contract: `App.props`, which an app's project imports, and the classes its code calls |
 | `apps/<Name>/` | an app's sources |
 | `scripts/build-apps.sh` | `make apps`: compiles each app and writes its package |
+| `scripts/publish-apps.sh` | publishes the packages the phone does not come with to the online repository |
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, on the machine that builds |
-| `src/PegasiOS/Resources/Apps/<Name>/` | a built package, which the kernel embeds |
-| `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest |
+| `src/PegasiOS/Resources/Apps/<Name>/` | the built package of an app the phone comes with, which the kernel embeds |
+| `packages/<Name>/` | the built package of any other app, which is published |
+| `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest, from the image or from an installed package's file |
+| `src/PegasiOS/Packages/` | the phone's packages: the ones of the image, the ones installed, the repository's list, and what installs and removes one |
+| `src/PegasiOS/Network/` | what downloads |
 | `src/PegasiOS/Shell/Layout/` | builds a layout's controls, and under `Elements/` the elements the code reaches by `id` |
 | `src/PegasiOS/Shell/Screens/AppScreen.cs` | an app on the screen: loads it, stops it, unloads it |
 | `src/PegasiOS/Apps/WasmApp.cs` | a loaded app: its events, its timers and its limits |
@@ -80,20 +84,20 @@ flowchart TB
 1. `dotnet publish` with [NetWasm](https://github.com/zion-sati/netwasm). It writes the C# of the system's interfaces from `pegasi.wit`, compiles the app with the SDK's classes, and links one module. The module carries what the app uses of a core library, of a runtime and of a garbage collector.
 2. `PegasiOS.WasmValidator` validates the module with the engine the kernel runs it in, and the cartridges the app comes with: the other `.wasm` files of its folder. A module that is not valid stops here.
 
-The package is then written under `src/PegasiOS/Resources/Apps/<Name>/`: the module as `main.wasm`, the layout, the manifest and the cartridges. A build that fails leaves the package that was there. The packages are committed, so the kernel's own build needs neither NetWasm nor the SDK it asks for.
+The package is then written: the module as `main.wasm`, the layout, the manifest and the cartridges. The package of an app the phone comes with goes under `src/PegasiOS/Resources/Apps/<Name>/`: those apps are the ones `BuiltInPackages.cs` names, and the script reads that list. Every other package goes under `packages/<Name>/`, which `scripts/publish-apps.sh` publishes: see [Packages and the Store](#packages-and-the-store). A build that fails leaves the package that was there. The packages are committed, so the kernel's own build needs neither NetWasm nor the SDK it asks for.
 
 The kernel's build embeds every file under `Resources/`. Before it does, it validates each one named `*.wasm` again, whatever put it there, and stops on one that is not valid.
 
-Validation is what makes a module safe to run: it proves, before any of its code runs, that the code stays on its own stack and within the functions and the memory the module declares. It is also most of the time a module takes to load, and its result is the same every time. So the kernel does it once, where it is built, and loads the modules of its image without validating them again. Bytes that did not come through the build are validated when they are loaded.
+Validation is what makes a module safe to run: it proves, before any of its code runs, that the code stays on its own stack and within the functions and the memory the module declares. It is also most of the time a module takes to load, and its result is the same every time. So the kernel does it once, where it is built, and loads the modules of its image without validating them again. Bytes that did not come through the build are validated on the phone: the modules of an installed package are, before the package is written to the storage, and again the first time each is read after the phone starts.
 
 ## Opening an app
 
-When the phone starts, the shell reads the manifest of each package it is told of (`s_packages` in `PhoneShell.cs`) and gives each a tile. A package whose manifest cannot be read gets no tile and a line in the log. The phone's own apps are in that list like any other: About, the game, the Task Manager and Files.
+When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About and the Store) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
 1. It builds the layout: the controls, and an element for each `id`. A control is one of the UI kit's touch controls (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
-2. It reads the module from the image.
+2. It reads the module: from the image, or from the installed package's file, which the kernel holds in its memory. The module of an installed package is validated here the first time, which takes seconds: the screen says `Opening Files...` in a frame of its own first.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
 5. It calls `cm32p2_initialize`, where the module's runtime sets itself up.
@@ -106,7 +110,7 @@ An app that is loaded stays loaded when another screen is shown. It keeps its mo
 
 ## The contract
 
-`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares six interfaces (`app`, `system`, `memory`, `processes`, `storage`, `wasm4`) and one world, `program`, which imports the six and exports two functions. This is the world, without its comments:
+`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares seven interfaces (`app`, `system`, `memory`, `processes`, `storage`, `packages`, `wasm4`) and one world, `program`, which imports the seven and exports two functions. This is the world, without its comments:
 
 ```wit
 world program {
@@ -115,6 +119,7 @@ world program {
   import memory;
   import processes;
   import storage;
+  import packages;
   import wasm4;
 
   export start: func();
@@ -184,6 +189,7 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
 | `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
+| `packages` | the apps the online repository offers and the ones the phone has; installing one from the repository, removing one, opening one | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
 
 ## Calling the code
@@ -211,7 +217,7 @@ sequenceDiagram
 1. The button calls the handler the layout gave it for `onClick="lap"`.
 2. `WasmApp.Raise` looks up the action the app gave for `lap` and calls `run` with it. An event the app gave no action for is a line in the log.
 3. The app's code runs. Each of its calls to the system is a function of the kernel, which changes a control or answers a figure. An event carries no value: the code asks the control, for a list which row was tapped and which are marked (`app.selected-index`, `app.marks`), for a field what was typed (`app.text`).
-4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a control wants another size and the others have to move, a dialog was opened or closed, or the app asked to leave its screen.
+4. The call returns. Only then does the screen act on what happened during it: the app stopped, the app asked for its own end, a control wants another size and the others have to move, another page of the layout was shown, a dialog was opened or closed, or the app asked to leave its screen.
 
 A timer goes the same way from step 2. The screen shown ticks its app on each pass, and a timer that is due calls `run` with its action.
 
@@ -320,6 +326,80 @@ The kernel reads the folder whole and sorts it before it writes a byte in the ap
 - The room left on the volume. The driver counts the free clusters each time it is asked, which takes 1.3 to 2.1 s on the 32 GB volume.
 - The case of some names. A name another system wrote in lower case in a short entry, as `note.txt`, is listed in capitals: the driver does not read the two bits that say so. A longer name, or one in mixed case, is listed as it was written.
 
+## Packages and the Store
+
+The phone comes with the packages of its image, and gets the others from an online repository. The Store is the app that does it, and it is an app like the others: what it reaches is the `packages` interface.
+
+### The repository
+
+A repository is an address, `https://aura.valentin.bzh/pegasi` in the kernel (`PackageRepository.DefaultUrl`), with two things under it, as in Aura's:
+
+- `repository.json`, the list: an array of objects whose values are texts. `name`, `display-name`, `description`, `author` and `version` are what each package's manifest says, `link` is the address of the package, `size` its size in bytes, and `uses` the interfaces it asks for, with a space between two.
+- `packages/<Name>.pkg`, a package: a zip archive with the package's files at its root, the notices of what its module carries (`NOTICES.txt`) and the license files of its sources. The files are stored in the archive as they are, not compressed: the kernel has nothing to inflate them with.
+
+`scripts/publish-apps.sh <destination>` writes both from the folders of `packages/`, into a folder or over rsync. An archive depends on its files alone, so publishing twice gives the same bytes. The script replaces `packages/` and `repository.json` and nothing else, and refuses a destination whose list links to another address.
+
+### What the kernel takes of a download
+
+Nothing on its word. A download is an http or https GET (`PhoneNetwork`, over [Cosmos.Network.Http](https://github.com/CosmosOS/Cosmos.Network.Http)), with a bound on what it takes: 256 KiB for a list, 4 MiB for a package. Over https the server proves itself with a certificate that leads to one of Mozilla's roots, which the library carries, and names the host. The network device takes its address from a DHCP server the first time something is downloaded, and not before.
+
+Of the list, an entry is left out when its name is not a package's (letters and digits, 64 at most), or when its link is not under the repository's own address.
+
+Of a package (`PackageArchive`, `PackageManager`), in this order:
+
+1. The archive: every place and every size it gives is checked against the bytes there are before a byte is read, each file against the CRC-32 the archive keeps of it, and a file's name is one name, with no folder in it. An archive that is compressed, encrypted, in several parts or of more than 32 files is refused.
+2. The manifest: it is read as any package's, and names the files the archive holds.
+3. The list: the package has the name the list gave, and asks for the interfaces the list said and no other. So what the Store's dialog showed before the install is what the app gets.
+4. The code: the engine validates every module of the package, its cartridges with its code.
+
+Then the package's file is written to the phone's volume, `/Apps/<Name>.pkg`, under another name first: the package that was there stays until the new one is whole. A package that fails anywhere leaves the phone as it was, and the log says why:
+
+```
+[PegasiOS] packages: /Apps/BadCrc.pkg: 'main.wasm' is damaged: it is not the file the archive was made with.
+[Store] install BadCrc: invalid
+```
+
+Packages are not signed. The phone trusts the one repository whose address is built in its kernel, as far as TLS proves it, and a disk as far as whoever wrote it: when the phone starts, each `.pkg` file of `/Apps` is read as an installed package, with the interfaces its own manifest asks for. Nothing written beside a module is taken as proof that it was validated: the kernel validates it itself, the first time it reads it after each start, and keeps the bytes it validated.
+
+### The interface
+
+| Function | What it does |
+|---|---|
+| `repository` | the repository's address, to show |
+| `refresh` | downloads the list |
+| `all` | the packages: the list's, each with what the phone has of it, then the installed ones the list does not have |
+| `install` | downloads a package of the list, checks it and installs it, in place of the one of that name, and shows how far it is on a `Button` of the app's layout |
+| `remove` | takes an installed package off the storage: its app ends, and its tile goes |
+| `open` | shows the app of a package the phone has |
+
+An app names a package by its name, and gives no address: the system downloads from the repository it has. A package of the image is neither installed over nor removed. What goes wrong is the answer of a request (`no-network`, `unreachable`, `invalid`, `not-found`, `part-of-system`, `no-storage`, `failed`), not a fault of the app.
+
+The phone waits while the system downloads and validates, as it waits for any call. So the Store says what it is about to do on its screen, returns, and does it from a timer, once a frame has shown the words.
+
+### How far an install is
+
+An install takes seconds, and the kernel's loop draws nothing while a call runs. So `install` takes a `Button` of the app's layout with the package's name, and the system fills that button from the left as the install goes. The button takes no tap meanwhile, and is as it was once the call returns. An element that is no button stops the app, as any call the system cannot make sense of.
+
+Each time the install is further, `InstallProgress` has the shell put the screen on the panel from inside the call (`PhoneShell.ShowFrame`): what changed is drawn, and nothing else of a pass happens. No pointer and no key is read, and no code of the screen runs. A frame takes the install the time it takes to draw, so one is shown when the progress moved, and a quarter of a second at least after the one before.
+
+What the progress is made of:
+
+| Part of an install | Hundredths | What moves it |
+|---|---|---|
+| The download | 15 | the bytes received, of the bytes the server said: the HTTP library hands a body over four kilobytes at a time |
+| The check | 80 | the instructions of the functions the engine has validated, of those of every module of the package |
+| The write | 5 | nothing: it is done in one step |
+
+The shares are what each part takes of an install in the virtual machine, where validating the code is nearly all of it.
+
+The engine does not say how far a validation is. WACS validates with FluentValidation, which asks a selector before each rule whether the rule runs. For an install, the kernel gives it a selector of its own (`WacsValidationWatcher`), which answers what FluentValidation's own selector answers and notes which function the rules are at. The rules that run are the same.
+
+An app that asks for `packages` can install and remove apps without a word: the Store asks in a dialog, and nothing makes another app ask. The dialog the Store shows before an install names it, as it names every interface a package asks for.
+
+### The network
+
+The virtual machine has a network device (virtio-net, behind QEMU's own NAT), and the phone itself has none the kernel can drive: no driver for its Wi-Fi or its modem. Without a device, or without an address, `refresh` and `install` answer `no-network`, and the Store lists what is installed.
+
 ## A game console in an app
 
 Cosmic Inw4ders is a game for [WASM-4](https://wasm4.org), a small console whose cartridges are WebAssembly modules. The phone runs the cartridge as its author built it, in an app that is the console around it.
@@ -415,9 +495,23 @@ On Files, the largest, on Cosmos 3.0.97:
 | Its longest calls, counted on Linux with the kernel's own files: 288 entries read at once, and 480 files deleted at once with 192 entries read again | between 1.5 and 2.5 million instructions, and between 3.5 and 5 million, of the 20 million a call may run |
 | Looking at the disk when the phone starts | nothing that shows: 7.2 to 7.9 s to the home screen with a volume to mount or a blank disk, 7.4 to 7.7 s for the kernel before it, three boots each |
 
+On the Store, and on the apps it installs from the online repository, on Cosmos 3.0.97, over three runs of its scenario:
+
+| | |
+|---|---|
+| The Store's module | 67 KB, from 652 lines of C# |
+| Loading it, as the first module after a boot | 202 to 254 ms |
+| Its `start` | 58 to 59 ms |
+| Downloading a package of 111 to 151 KB, over https | 264 to 317 ms |
+| Checking it: the archive, the manifest, and the engine's validation of its modules, with the frames that show how far it is | 2.3 to 2.7 s for the game's and the Task Manager's, 4.3 to 4.4 s for Files', the first of the three |
+| Writing it to the volume | 17 to 34 ms |
+| Opening Files for the first time after a boot, behind `Opening Files...`: the validation of its module | 3.2 to 3.8 s |
+| The kernel's image | 68.3 MB, where it was 56.9 MB: the HTTP client, TLS, and the roots a certificate is checked against |
+| Booting to the home screen | 7.4 to 8.0 s, and 7.5 to 7.6 s for the kernel before it, three boots each in turn |
+
 About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
 
-And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs: see [On Cosmos 3.0.97](#on-cosmos-3097).
+And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs and Cosmos has since 3.0.101: see [On Cosmos 3.0.101](#on-cosmos-30101).
 
 | | |
 |---|---|
@@ -431,24 +525,37 @@ And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel 
 | The game's rate | 60 frames a second, run in 39 to 47 calls a second: over four minutes of play |
 | Their memory | 320 KiB for the app, 64 KiB for the cartridge |
 
-### On Cosmos 3.0.97
+### On Cosmos 3.0.101
 
-The release `global.json` pins has a defect in its collector: it does not see an object whose type was built at runtime, and frees what only that object still holds. The engine has such objects, so the defect reaches whatever loads a module. Its fix is merged in Cosmos ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)) and is in no release yet. Until the pin moves, on that release:
+`global.json` pins Cosmos 3.0.101, the first release whose collector sees an object whose type was built at runtime. The releases before it do not, and free what only that object still holds: [CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437) is the fix. The engine has such objects, so the defect reached whatever loaded a module. The kernel was built against 3.0.97 until then, and on that release:
 
-- A cartridge halts the kernel at the first collection after it is loaded: opening the game does, each time.
+- A cartridge halted the kernel at the first collection after it was loaded: opening the game did, each time.
+- One sequence opens an app and then seven packages made to fail, one after the other. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine.
+
+A kernel built against a release older than 3.0.101 has the defect again. A halt can then come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next.
+
+On 3.0.101, in the PinePhone virtual machine, no boot halted. The kernel before the Store, with every app in its image:
+
+- About, the game and the Task Manager ran in each of three boots: the game was played, the Task Manager listed the two others, switched to the game and ended both, and both were opened again, through 25 collections each.
 - About and the Task Manager ran in each of three boots that opened both, switched to About from the Task Manager, ended it and opened it again, through 23 collections each.
 - Files ran in each of fourteen boots, its scenario played twice: a blank disk set up and a folder made under a name typed on the screen, Files left for the Task Manager and opened again, folders of 42 and of 1100 files scrolled and sorted, entries renamed and deleted, and two disks it could do nothing with, through 5 to 33 collections a boot.
-- One sequence opens an app and then seven packages made to fail, one after the other. It ran in each of three boots, through 30 or 31 collections each. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine, and ran it three times of three once built against Cosmos with the fix.
+- The sequence of an app and seven packages made to fail ran in each of three boots, through 31 collections each.
 
-So on the pinned release a halt can come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next. Every tile of the phone opens an app, so nothing but Home is out of its reach until the pin moves.
+It booted to its home screen in 7.4 to 7.7 s, three boots, where it took 7.3 to 7.6 s on 3.0.97: a run moves by 0.2 s with the host's load.
 
-The kernel steers clear of a second defect, which the collector's fix does not touch. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
+The kernel with the Store:
+
+- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 collections and 9. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
+- The sequence of an app and seven packages made to fail ran once, through 31 collections.
+
+The kernel steers clear of a second defect, which the collector's fix does not touch and 3.0.101 still has. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. On 3.0.101 the kernel as it is now does too, three boots of three: two returned to address 0 and one to an address of the stack, and the same boot ran three times of three without the call. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
 
 ## Not there yet
 
-- Packages are a part of the kernel's image. Nothing installs one while the phone runs, and nothing reads a manifest's `version`, `author` or `description`.
+- Packages are not signed, and a package has no picture: every app's row in the Store has the same one, and its tile a letter.
+- The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem.
 - An app that is not on the screen does no work.
-- The system has no interface for the date or for the network, and `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
+- The system has no interface for the date, and none that gives an app the network: the system downloads packages, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
 - The keyboard on the screen types in a dialog's field only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.

@@ -1,5 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
+using System;
+
 namespace PegasiOS.Wasm;
 
 /// <summary>
@@ -18,8 +20,13 @@ internal interface IWasmEngine
     /// own: the build runs it on the modules of the kernel's image.
     /// </summary>
     /// <param name="module">The bytes of the .wasm file.</param>
+    /// <param name="progress">
+    /// Called as the validation goes, which takes seconds for an app's module: with how much
+    /// of the module's code is validated, then how much there is, in a measure of the
+    /// engine's own. Null when nothing shows it.
+    /// </param>
     /// <exception cref="WasmException">The module is not valid.</exception>
-    void Validate(byte[] module);
+    void Validate(byte[] module, Action<int, int>? progress = null);
 
     /// <summary>
     /// Decodes a module, validates it unless that was done already, links it to the host's

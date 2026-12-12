@@ -11,8 +11,8 @@ interface app {
   find: func(id: string) -> u32;
 
   /// What a Label, a Button or a Command says, the value on the right of a Row, the text a
-  /// TextField holds, what a Dialog says under its title, or what a ListBox says while it
-  /// has no row.
+  /// TextField holds, what a Dialog says under its title, what a ListBox says while it has
+  /// no row, or the title the screen has while a Page is shown.
   set-text: func(element: u32, text: string);
 
   /// What set-text sets, as it is now: in a TextField, what was typed.
@@ -33,6 +33,8 @@ interface app {
     picture,
     text,
     video,
+    /// An app.
+    app,
   }
 
   /// A row of a ListBox that has more than a title.
@@ -69,12 +71,12 @@ interface app {
   /// The rows of a ListBox that are marked, from 0, in order.
   marks: func(element: u32) -> list<s32>;
 
-  /// Shows a CommandBar, or opens a Dialog over the screen, in place of the one that is
-  /// open. It raises no event.
+  /// Shows a CommandBar, shows a Page in place of the one that is shown, or opens a Dialog
+  /// over the screen, in place of the one that is open. It raises no event.
   show: func(element: u32);
 
   /// Hides a CommandBar, whose place the other elements take, or closes a Dialog. It raises
-  /// no event.
+  /// no event. A Page is not hidden: showing another takes its place.
   hide: func(element: u32);
 
   /// Whether a Command can be tapped. One that cannot is dimmed.
@@ -300,6 +302,89 @@ interface storage {
   rename: func(path: string, name: string) -> file-result;
 }
 
+/// The phone's packages, for a package manager: the apps an online repository offers, the
+/// ones the phone has, and installing, removing or opening one. A package is named by the
+/// name of its manifest: letters and digits. The app gives no address: the system downloads
+/// from the repository it has, and from nowhere an app says. A function that downloads
+/// returns once it is done: the phone waits for it. An install takes seconds, and shows how
+/// far it is on a Button of the app's layout.
+interface packages {
+  /// What the phone has of a package.
+  enum package-state {
+    /// The repository has it, and the phone does not.
+    available,
+    /// It is on the phone's storage: it has a tile, and can be removed.
+    installed,
+    /// It is part of the system: the phone comes with it, and keeps it.
+    built-in,
+  }
+
+  /// What became of a request.
+  enum package-result {
+    done,
+    /// The phone has no network.
+    no-network,
+    /// The repository was not reached, or did not answer with what was asked for.
+    unreachable,
+    /// What the repository gave is not what it should be: a list that is no list, a package
+    /// that is no package, that is not the one the list tells of, or whose code is not valid.
+    invalid,
+    /// No package has that name: in the list, to install one, or on the phone, to remove or
+    /// open one.
+    not-found,
+    /// The package is part of the system: it is neither installed nor removed.
+    part-of-system,
+    /// The phone's storage has no volume ready: a package is installed on it.
+    no-storage,
+    /// The volume refused.
+    failed,
+  }
+
+  /// A package, as the repository's list tells of it and as the phone has it.
+  record package-info {
+    name: string,
+    /// The name under the app's tile.
+    display-name: string,
+    description: string,
+    author: string,
+    /// The version the repository offers. Empty for a package its list does not have.
+    version: string,
+    /// The version the phone has. Empty when it has none.
+    installed-version: string,
+    state: package-state,
+    /// The size of the package, in bytes: of its download for one the repository lists, of
+    /// its file on the phone otherwise. 0 when it is not known.
+    size: u32,
+    /// The interfaces of the system the package asks for: everything its app can do outside
+    /// its own screen.
+    uses: list<string>,
+  }
+
+  /// The address of the repository.
+  repository: func() -> string;
+
+  /// Downloads the repository's list. The list stays as it was when it fails. It answers
+  /// done, no-network, unreachable or invalid.
+  refresh: func() -> package-result;
+
+  /// The packages, by the name under their tile: the ones of the list read last, each with
+  /// what the phone has of it, then the ones on the phone the list does not have.
+  all: func() -> list<package-info>;
+
+  /// Downloads a package of the list, checks it and puts it on the phone's storage, in place
+  /// of the one of that name: it gets a tile. "progress" is a Button of the app's layout:
+  /// while the phone waits, the system fills it from the left as the install goes, and the
+  /// Button takes no tap. It is as it was once the function returns. An element that is no
+  /// Button stops the app.
+  install: func(name: string, progress: u32) -> package-result;
+
+  /// Takes a package off the phone's storage: its app ends, and its tile goes.
+  remove: func(name: string) -> package-result;
+
+  /// Shows the app of a package the phone has, once the action that asked returns.
+  open: func(name: string) -> package-result;
+}
+
 /// The WASM-4 consoles of the app's layout (wasm4.org), its Wasm4 elements. A console runs a
 /// cartridge, a file of the app's package: a game written for WASM-4, as its author built it.
 /// The system runs the cartridge beside the app, and the app is the console around it: it
@@ -327,6 +412,7 @@ world program {
   import memory;
   import processes;
   import storage;
+  import packages;
   import wasm4;
 
   /// Called once, when the app is loaded: it fills its screen and asks for its events and

@@ -1,5 +1,6 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
+using System;
 using System.Collections.Generic;
 
 namespace PegasiOS.Storage;
@@ -61,4 +62,31 @@ internal interface IFileStore
     /// <see cref="FileResult.NotReady"/> or <see cref="FileResult.Failed"/>.
     /// </returns>
     FileResult Rename(string path, string name);
+
+    /// <summary>
+    /// Reads all a file holds. It is the kernel's own way to a file: the "storage" interface
+    /// gives an app nothing that reads what a file holds.
+    /// </summary>
+    /// <param name="path">The file's path.</param>
+    /// <param name="maxBytes">The most bytes the caller takes: a larger file is not read.</param>
+    /// <param name="bytes">Takes what the file holds. Empty unless the answer is <see cref="FileResult.Done"/>.</param>
+    /// <returns>
+    /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/> when no file has that
+    /// path, <see cref="FileResult.NotReady"/>, or <see cref="FileResult.Failed"/>, which a
+    /// file larger than the caller takes is too.
+    /// </returns>
+    FileResult ReadFile(string path, int maxBytes, out byte[] bytes);
+
+    /// <summary>
+    /// Writes a file, in place of the file that has that path. The folder it goes in must be
+    /// there. It is the kernel's own way to a file, as <see cref="ReadFile"/> is.
+    /// </summary>
+    /// <returns>
+    /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/> when the folder it
+    /// would be in is not there, <see cref="FileResult.AlreadyExists"/> when a folder has
+    /// that path, <see cref="FileResult.BadPath"/> for a name the volume does not keep as it
+    /// is written, <see cref="FileResult.NotReady"/>, or <see cref="FileResult.Failed"/>,
+    /// which leaves no part of the file.
+    /// </returns>
+    FileResult WriteFile(string path, ReadOnlySpan<byte> bytes);
 }
