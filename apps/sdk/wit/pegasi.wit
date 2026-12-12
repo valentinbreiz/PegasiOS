@@ -120,7 +120,8 @@ interface app {
   buttons: func(element: u32) -> pad-buttons;
 }
 
-/// The phone as a whole: its clock, and what the kernel found of the machine when it started.
+/// The phone as a whole: its clock, what the kernel found of the machine when it started, and
+/// how its network is set.
 interface system {
   /// The panel the phone draws on.
   record panel-info {
@@ -138,6 +139,24 @@ interface system {
     name: string,
     /// Its size, in megabytes.
     megabytes: u32,
+  }
+
+  /// How the phone's network is set. A text is empty for what the phone does not have: all of
+  /// them when the kernel found no network device, the last four while the phone has no
+  /// address.
+  record network-info {
+    /// The network device, as its driver names it.
+    device: string,
+    /// The device's hardware address: six bytes in hexadecimal, a colon between them.
+    mac-address: string,
+    /// The phone's IPv4 address.
+    address: string,
+    /// The mask of the network that address is in.
+    subnet-mask: string,
+    /// Where the phone sends what is not for its own network.
+    gateway: string,
+    /// The server the phone asks for the address of a name.
+    dns-server: string,
   }
 
   /// Milliseconds since the kernel started. It wraps after 49 days.
@@ -160,6 +179,13 @@ interface system {
 
   /// The kernel the phone runs on, with its version.
   kernel: func() -> string;
+
+  /// How the phone's network is set now. The phone takes its address from a DHCP server the
+  /// first time something needs it: when nothing was downloaded before, the first call asks
+  /// the server and the phone waits for its answer, five seconds at most for each of the
+  /// two it gives. After that a call tells what the phone has, and only a download asks
+  /// again.
+  network: func() -> network-info;
 }
 
 /// The kernel's page allocator and its collector, in figures.

@@ -62,7 +62,7 @@ flowchart TB
 | `packages/<Name>/` | the built package of any other app, which is published |
 | `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest, from the image or from an installed package's file |
 | `src/PegasiOS/Packages/` | the phone's packages: the ones of the image, the ones installed, the repository's list, and what installs and removes one |
-| `src/PegasiOS/Network/` | what downloads |
+| `src/PegasiOS/Network/` | what downloads (`PhoneNetwork.cs`), and how the network is set (`NetworkConfiguration.cs`), which `system` hands out |
 | `src/PegasiOS/Shell/Layout/` | builds a layout's controls, and under `Elements/` the elements the code reaches by `id` |
 | `src/PegasiOS/Shell/Screens/AppScreen.cs` | an app on the screen: loads it, stops it, unloads it |
 | `src/PegasiOS/Apps/WasmApp.cs` | a loaded app: its events, its timers and its limits |
@@ -70,7 +70,7 @@ flowchart TB
 | `src/PegasiOS/Apps/Abi/` | the border: the names on a module (`AppAbi.cs`), and how a text or a list crosses (`AppReader.cs`, `AppWriter.cs`) |
 | `src/PegasiOS/Apps/Interfaces/` | what a module imports: `AppInterface.cs`, the `app` interface every app has, and the `*Interface.cs` a manifest can ask for, which `InterfaceFactory.cs` makes by name |
 | `src/PegasiOS/Hardware/` | what the kernel found of the machine when it started (`PhoneFacts.cs`, which `PhoneFactsReader.cs` reads), which `system` hands out |
-| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the storage |
+| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the network, the storage |
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
@@ -185,7 +185,7 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | Interface | What it gives | Who has it |
 |---|---|---|
 | `app` | the elements of the app's own layout, its events, its timers, a line in the log, leaving its own screen | every app |
-| `system` | the phone's up time, and what the kernel found of the machine when it started: the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version | an app whose manifest names it |
+| `system` | the phone's up time, what the kernel found of the machine when it started (the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version), and how the network is set now: its device and its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
 | `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
@@ -341,7 +341,7 @@ A repository is an address, `https://aura.valentin.bzh/pegasi` in the kernel (`P
 
 ### What the kernel takes of a download
 
-Nothing on its word. A download is an http or https GET (`PhoneNetwork`, over [Cosmos.Network.Http](https://github.com/CosmosOS/Cosmos.Network.Http)), with a bound on what it takes: 256 KiB for a list, 4 MiB for a package. Over https the server proves itself with a certificate that leads to one of Mozilla's roots, which the library carries, and names the host. The network device takes its address from a DHCP server the first time something is downloaded, and not before.
+Nothing on its word. A download is an http or https GET (`PhoneNetwork`, over [Cosmos.Network.Http](https://github.com/CosmosOS/Cosmos.Network.Http)), with a bound on what it takes: 256 KiB for a list, 4 MiB for a package. Over https the server proves itself with a certificate that leads to one of Mozilla's roots, which the library carries, and names the host. The network device takes its address from a DHCP server the first time something needs it, and not before: a download, or an app that reads how the network is set, as About does. A read asks once: when no server answered, a later read tells what the phone has without waiting again, and only a download asks again.
 
 Of the list, an entry is left out when its name is not a package's (letters and digits, 64 at most), or when its link is not under the repository's own address.
 
@@ -474,14 +474,16 @@ Measured on the Task Manager in the PinePhone virtual machine, which emulates th
 | Its memory | 320 KiB once started, 1.3 MiB at most |
 | A call of 20 million instructions | 2.3 s |
 
-On About, the smallest app of the phone, on Cosmos 3.0.97:
+On About, the smallest app of the phone, on Cosmos 3.0.101, eight boots or more of each kind:
 
 | | |
 |---|---|
-| The module | 35 KB, from 38 lines of C# |
-| Loading it, as the first module after a boot | 126 to 177 ms |
-| Loading it, after another module | 76 to 140 ms |
-| Its `start` | 39 to 49 ms as the first module, 5 to 7 ms after another |
+| The module | 37 KB, from 53 lines of C# |
+| Loading it, as the first module after a boot | about 140 to 220 ms |
+| Loading it, after another module | about 90 to 140 ms |
+| Its `start`, as the first module, when it is About that takes the phone's address | about 150 to 200 ms: the DHCP exchange is in it |
+| Its `start`, as the first module, on a phone with no network device | about 50 to 60 ms |
+| Its `start`, after the Store, which took the address | about 10 to 20 ms |
 
 On Files, the largest, on Cosmos 3.0.97:
 
@@ -509,7 +511,7 @@ On the Store, and on the apps it installs from the online repository, on Cosmos 
 | The kernel's image | 68.3 MB, where it was 56.9 MB: the HTTP client, TLS, and the roots a certificate is checked against |
 | Booting to the home screen | 7.4 to 8.0 s, and 7.5 to 7.6 s for the kernel before it, three boots each in turn |
 
-About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
+About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, about a third when it is About that takes the phone's address, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
 
 And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs and Cosmos has since 3.0.101: see [On Cosmos 3.0.101](#on-cosmos-30101).
 
@@ -545,7 +547,7 @@ It booted to its home screen in 7.4 to 7.7 s, three boots, where it took 7.3 to 
 
 The kernel with the Store:
 
-- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 collections and 9. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
+- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 or 10. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
 - The sequence of an app and seven packages made to fail ran once, through 31 collections.
 
 The kernel steers clear of a second defect, which the collector's fix does not touch and 3.0.101 still has. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. On 3.0.101 the kernel as it is now does too, three boots of three: two returned to address 0 and one to an address of the stack, and the same boot ran three times of three without the call. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
@@ -555,7 +557,7 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - Packages are not signed, and a package has no picture: every app's row in the Store has the same one, and its tile a letter.
 - The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem.
 - An app that is not on the screen does no work.
-- The system has no interface for the date, and none that gives an app the network: the system downloads packages, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
+- The system has no interface for the date, and none that gives an app the network: the system downloads packages and tells how the network is set, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
 - The keyboard on the screen types in a dialog's field only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.

@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using System.Collections.Generic;
 using System.Security.Authentication;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Network;
@@ -10,7 +11,8 @@ namespace PegasiOS.Network;
 
 /// <summary>
 /// The phone's network: the first network device the kernel found, which takes its address
-/// from a DHCP server the first time something is downloaded, and not before.
+/// from a DHCP server the first time something needs it, and not before: a download, or an
+/// app that reads how the network is set.
 /// <para>
 /// A download is an HTTP GET, through Cosmos.Network.Http. Over https:// the server proves
 /// itself with a certificate that leads to one of Mozilla's roots, which that library carries,
@@ -31,6 +33,9 @@ internal sealed class PhoneNetwork : INetwork
 
     /// <summary>How long a server may stay silent before a download fails.</summary>
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Whether the phone asked a DHCP server for an address since it started.</summary>
+    private bool _asked;
 
     public DownloadResult Download(string url, int maxBytes, Action<int, int>? progress, out byte[] body)
     {
@@ -53,12 +58,48 @@ internal sealed class PhoneNetwork : INetwork
         return result;
     }
 
+    public NetworkConfiguration ReadConfiguration()
+    {
+        if (NetworkManager.DeviceCount == 0)
+        {
+            return new NetworkConfiguration();
+        }
+
+        // A download asks for an address each time the phone has none. Reading asks once: a
+        // screen that shows how the network is set does not wait again for a server that
+        // did not answer.
+        if (!_asked)
+        {
+            Connect();
+        }
+
+        IPConfig? config = NetworkManager.Primary.IPConfig;
+        IReadOnlyList<Address> servers = DnsConfig.Nameservers;
+        return new NetworkConfiguration
+        {
+            Device = NetworkManager.Name ?? string.Empty,
+            MacAddress = NetworkManager.MacAddress?.ToString() ?? string.Empty,
+            Address = Text(config?.Address),
+            SubnetMask = Text(config?.SubnetMask),
+
+            // A lease that names no gateway leaves it at 0.0.0.0.
+            Gateway = Text(config is null || config.DefaultGateway.IsZero ? null : config.DefaultGateway),
+            DnsServer = Text(servers.Count == 0 ? null : servers[0])
+        };
+    }
+
+    /// <summary>An address as it is written, empty for none.</summary>
+    private static string Text(Address? address)
+    {
+        return address?.ToString() ?? string.Empty;
+    }
+
     /// <summary>
     /// Gives the network device an address, the first time: the whole DHCP exchange, which
     /// waits five seconds for each answer.
     /// </summary>
     /// <returns>False when the phone has no network device, or no server gave it an address.</returns>
-    private static bool Connect()
+    private bool Connect()
     {
         if (NetworkManager.DeviceCount == 0)
         {
@@ -71,6 +112,7 @@ internal sealed class PhoneNetwork : INetwork
             return true;
         }
 
+        _asked = true;
         try
         {
             int waited = new DhcpClient().SendDiscoverPacket();

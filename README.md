@@ -16,7 +16,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 - The kernel builds for ARM64 against Cosmos 3.0.101 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
-- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app. The phone comes with About, which lists the hardware the kernel found, and with the Store. The Store installs the others: Inw4ders, a game, Tasks, a Task Manager, and Files, a file manager.
+- It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app. The phone comes with About, which lists the hardware the kernel found and how the network is set, and with the Store. The Store installs the others: Inw4ders, a game, Tasks, a Task Manager, and Files, a file manager.
 - The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch controls (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the phone's own apps are built as anyone's would be. See [Apps](#apps).
 - It has a Store: an app that lists the packages of an online repository, downloads one over https, and installs it on the phone's storage once the kernel has checked it. An installed app has a tile, and is there the next time the phone starts. See [The Store](#the-store).
@@ -187,7 +187,7 @@ The module reaches nothing but the functions it imports, and it can import only 
 | Interface | What it gives | Which apps |
 |---|---|---|
 | `app` | the elements of the app's own layout, its events, its timers and a line in the log | all |
-| `system` | the phone's up time, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
+| `system` | the phone's up time, how its network is set, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | those whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
 | `storage` | the folders and the files of the phone's volume: listing a folder, making one, renaming and deleting; setting up a blank disk | those whose manifest names it |
@@ -206,7 +206,7 @@ Every app whose code is loaded is a process, and so is the shell. They all run o
 
 The Task Manager is behind the Tasks tile. It shows the CPU's load, the memory, the up time and the processes with their share of the CPU, once a second. Tap a process to select it: End task ends an app, which starts afresh the next time its tile is opened, and Switch to shows it. Its code is under `apps/TaskManager/`: about 330 lines of C#, which make a module of 74 KB with the runtime it carries.
 
-About is an app of the same kind, and the shortest to read: `apps/About/`, 38 lines of C# that make a module of 35 KB. It shows what the kernel found of the machine, which it asks the `system` interface for, and who the wallpaper is credited to.
+About is an app of the same kind, and the shortest to read: `apps/About/`, 53 lines of C# that make a module of 37 KB. It shows what the kernel found of the machine and how the phone's network is set (its device, its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has), which it asks the `system` interface for, and who the wallpaper is credited to. The phone takes its address from a DHCP server the first time something needs it: that is About, when nothing was downloaded before it was opened.
 
 Files, the largest of the five, is told of in [The storage](#the-storage), and the Store in [The Store](#the-store).
 
