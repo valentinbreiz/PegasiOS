@@ -54,9 +54,10 @@ public class Kernel : Sys.Kernel
             // The apps: the ones of the image, and the ones installed on the phone's storage.
             // More come from the online repository, which nothing reaches before an app asks.
             PhoneStorage storage = PhoneStorage.Open();
-            PackageRepository repository = new(PackageRepository.DefaultUrl, new PhoneNetwork());
+            PhoneNetwork network = new();
+            PackageRepository repository = new(PackageRepository.DefaultUrl, network);
             PackageManager packages = new(BuiltInPackages.Load(), storage, repository, WasmEngines.Create());
-            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), storage, packages);
+            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), network, storage, packages);
 
             Log.WriteString("[PegasiOS] panel ");
             Log.WriteNumber(canvas.Width);

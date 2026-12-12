@@ -10,6 +10,7 @@ using Cosmos.Kernel.System.Input;
 using PegasiOS.Apps;
 using PegasiOS.Apps.Interfaces;
 using PegasiOS.Hardware;
+using PegasiOS.Network;
 using PegasiOS.Packages;
 using PegasiOS.Processes;
 using PegasiOS.Shell.Controls;
@@ -76,19 +77,20 @@ internal sealed class PhoneShell
 
     /// <summary>
     /// What the interfaces of the system work on, for the apps that ask for them: the
-    /// processes, what the kernel found of the machine, the phone's storage, its packages.
+    /// processes, what the kernel found of the machine, the phone's network, its storage, its
+    /// packages.
     /// </summary>
     public PhoneServices Services { get; }
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts, IFileStore storage, PackageManager packages)
+    public PhoneShell(Canvas canvas, PhoneFacts facts, INetwork network, IFileStore storage, PackageManager packages)
     {
         _canvas = canvas;
         _packages = packages;
         Width = canvas.Width;
         Height = canvas.Height;
-        Services = new PhoneServices(Processes, facts, storage, packages, ShowFrame);
+        Services = new PhoneServices(Processes, facts, network, storage, packages, ShowFrame);
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)

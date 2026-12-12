@@ -3,8 +3,8 @@
 namespace PegasiOS.Sdk;
 
 /// <summary>
-/// The phone as a whole, its clock and what the system found of the machine when it started:
-/// the "system" interface. An app has it when its package.xml asks, with
+/// The phone as a whole, its clock, what the system found of the machine when it started and
+/// how its network is set: the "system" interface. An app has it when its package.xml asks, with
 /// &lt;Uses interface="system" /&gt;; without it, the app is not loaded.
 /// </summary>
 public static class Phone
@@ -35,4 +35,13 @@ public static class Phone
 
     /// <summary>The kernel the phone runs on, with its version.</summary>
     public static string Kernel => SystemImports.Kernel();
+
+    /// <summary>
+    /// How the phone's network is set now: its device, its hardware address, and the address,
+    /// the subnet mask, the gateway and the DNS server it has, each a text that is empty for
+    /// what the phone does not have. The phone takes its address from a DHCP server the first
+    /// time something needs it: when nothing was downloaded before, the first read asks the
+    /// server and the phone waits for its answer.
+    /// </summary>
+    public static NetworkInfo Network => SystemImports.Network();
 }

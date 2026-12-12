@@ -5,8 +5,9 @@ using System;
 namespace PegasiOS.Network;
 
 /// <summary>
-/// The phone's network as the rest of the kernel reaches it: what an address gives. No app
-/// reaches it: the system downloads for an app what one of its interfaces is about.
+/// The phone's network as the rest of the kernel reaches it: what an address gives, and how
+/// the network is set. No app reaches it: the system downloads for an app what one of its
+/// interfaces is about, and "system" tells an app how the network is set.
 /// </summary>
 internal interface INetwork
 {
@@ -22,4 +23,11 @@ internal interface INetwork
     /// </param>
     /// <param name="body">Takes what was downloaded. Empty unless the answer is <see cref="DownloadResult.Done"/>.</param>
     DownloadResult Download(string url, int maxBytes, Action<int, int>? progress, out byte[] body);
+
+    /// <summary>
+    /// How the network is set now. The first time, when nothing was downloaded before, the
+    /// phone asks a DHCP server for its address and waits for the answer. After that it tells
+    /// what it has, and only a download asks again.
+    /// </summary>
+    NetworkConfiguration ReadConfiguration();
 }

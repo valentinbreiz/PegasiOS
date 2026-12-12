@@ -190,11 +190,11 @@ private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/
 `make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package: under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds, for an app that line names, and under `packages/<Name>/` for the others. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last two, for the notices of what the modules carry:
 
 ```
-src/PegasiOS/Resources/Apps/About: main.wasm 35113 bytes, About.xml main.wasm package.xml
+src/PegasiOS/Resources/Apps/About: main.wasm 36676 bytes, About.xml main.wasm package.xml
 packages/CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
 packages/Files: main.wasm 111568 bytes, Files.xml main.wasm package.xml
 src/PegasiOS/Resources/Apps/Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
-src/PegasiOS/Resources/Apps/Store: main.wasm 65849 bytes, main.wasm package.xml Store.xml
+src/PegasiOS/Resources/Apps/Store: main.wasm 66762 bytes, main.wasm package.xml Store.xml
 packages/TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
 packages/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 src/PegasiOS/Resources/Apps/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
@@ -459,7 +459,7 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)`, `Leave()` |
 | `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
-| `Phone` | `system` | `Uptime`, milliseconds since the phone started, and what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel` |
+| `Phone` | `system` | `Uptime`, milliseconds since the phone started, what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel`, and `Network`, how the phone's network is set now |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
 | `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path, order, first, count)`, `CreateFolder(path)`, `Rename(path, name)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
@@ -467,7 +467,9 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
 
-`Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger. About, in `apps/About/`, reads all of them.
+`Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger.
+
+`Phone.Network` is a `NetworkInfo`, six texts: the network `Device` and its `MacAddress`, and the `Address`, the `SubnetMask`, the `Gateway` and the `DnsServer` the phone has. A text is empty for what the phone does not have: all six with no network device, the last four while the phone has no address. It is read when the app asks, not when the phone started. The phone takes its address from a DHCP server the first time something needs it, so the first read asks the server when nothing was downloaded before, and the phone waits for its two answers, five seconds each at most. A later read waits for nothing. About, in `apps/About/`, reads all of `Phone` but the up time.
 
 `Packages.All()` gives an array of `PackageInfo`: `Name`, `DisplayName`, `Description`, `Author`, `Version` (the one the repository offers), `InstalledVersion`, `State` (`Available`, `Installed` or `BuiltIn`), `Size` in bytes and `Uses`, the interfaces the package asks for. `Refresh`, `Install`, `Remove` and `Open` answer a `PackageResult`: `Done`, `NoNetwork`, `Unreachable`, `Invalid`, `NotFound`, `PartOfSystem`, `NoStorage` or `Failed`. `Refresh` and `Install` download, and the phone waits until they return: say on the screen what is about to happen, return, and do it from a timer. While it reads the list the phone draws nothing. An install takes seconds, and `Install` takes a `Button` of the layout with the name: the system fills it from the left as the install goes, and the button takes no tap until it is over. The Store, in `apps/Store/`, uses all of it. An app with this interface installs and removes apps: the Store's dialog says so of any package that asks for it.
 
@@ -519,7 +521,7 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | App | Module |
 |---|---|
 | one that sets a text and writes a line in the log | 19 KB |
-| About | 35 KB |
+| About | 37 KB |
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
@@ -579,7 +581,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 - The keyboard on the screen anywhere but in a dialog's field.
 - The date and the time of day: an app has the up time only.
 - What a file holds: `Storage` lists a folder, makes one, renames and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
-- The network: the system downloads packages for the app that has `packages`, and gives an app nothing else of it.
+- The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and gives an app nothing else of it. An app opens no connection.
 - Work while another screen is shown: an app that is not on the screen waits.
 
 ## Summary
@@ -604,6 +606,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Run frames of a cartridge | `element.RunFrames(frames, buttons)` |
 | Read the up time | `Phone.Uptime` |
 | Read what the system found of the machine | `Phone.Panel`, `Phone.Cores`, `Phone.Ram`, `Phone.Disk`, `Phone.Pointer`, `Phone.Kernel` |
+| Read how the network is set | `Phone.Network` |
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |
 | List what the phone runs | `Processes.All()` |
 | End an app, or show one | `Processes.End(id)`, `Processes.SwitchTo(id)` |
