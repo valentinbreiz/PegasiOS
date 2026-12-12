@@ -2,7 +2,7 @@
 
 using Aura.UI;
 using PegasiOS.Apps;
-using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Components;
 using PegasiOS.Wasm4;
 
 namespace PegasiOS.Shell.Layout.Elements;

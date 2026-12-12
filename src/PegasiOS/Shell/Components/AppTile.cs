@@ -5,7 +5,7 @@ using Aura.UI;
 using Aura.UI.Touch;
 using Cosmos.Kernel.System.Graphics;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// An entry of the home screen: an icon, which is a frame of the shell's skin with the first

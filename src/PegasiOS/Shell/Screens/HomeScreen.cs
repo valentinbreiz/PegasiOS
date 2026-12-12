@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Touch;
-using PegasiOS.Shell.Controls;
+using PegasiOS.Shell.Components;
 
 namespace PegasiOS.Shell.Screens;
 

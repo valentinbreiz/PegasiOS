@@ -5,7 +5,7 @@ using System.Drawing;
 namespace PegasiOS.Shell;
 
 /// <summary>
-/// The colors of the phone's text, in the shell's controls and in the kit's touch controls,
+/// The colors of the phone's text, in the shell's components and in the kit's touch components,
 /// which <see cref="ShellSkin"/> gives them to. The colors of the shapes are in the skin.
 /// </summary>
 internal static class Palette

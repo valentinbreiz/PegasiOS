@@ -8,7 +8,7 @@ namespace PegasiOS.Processes;
 /// <summary>
 /// The processes of the phone: the shell, first and always there, then each app whose module
 /// is loaded, in the order they started. The kernel's loop tells the table where its time
-/// went: what it spent in the app on the screen (its code, its controls, the drawing of its
+/// went: what it spent in the app on the screen (its code, its components, the drawing of its
 /// screen) is that app's, the rest of a pass is the shell's (putting the frame on the panel,
 /// collecting memory, the shell's own screens), and the time it waited is nobody's.
 /// </summary>

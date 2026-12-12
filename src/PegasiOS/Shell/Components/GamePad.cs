@@ -6,7 +6,7 @@ using Aura.UI.Touch;
 using Cosmos.Kernel.System.Input;
 using PegasiOS.Apps;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// A gamepad for a finger: the four directions in a cross on the left, two action buttons on
@@ -45,7 +45,7 @@ internal sealed class GamePad : Container
         (Key.C, PadButtons.B)
     ];
 
-    private readonly (GamePadButton Control, PadButtons Button)[] _buttons;
+    private readonly (GamePadButton Component, PadButtons Button)[] _buttons;
 
     /// <summary>For each key of <see cref="s_keys"/>, until when it holds its button, in Stopwatch ticks.</summary>
     private readonly long[] _keyHeldUntil = new long[s_keys.Length];
@@ -56,9 +56,9 @@ internal sealed class GamePad : Container
         get
         {
             PadButtons held = PadButtons.None;
-            foreach ((GamePadButton Control, PadButtons Button) button in _buttons)
+            foreach ((GamePadButton Component, PadButtons Button) button in _buttons)
             {
-                if (button.Control.Held)
+                if (button.Component.Held)
                 {
                     held |= button.Button;
                 }
@@ -93,9 +93,9 @@ internal sealed class GamePad : Container
             (new GamePadButton(second, width - (ActionSize * 2) - ActionGap, PadHeight - ActionSize, ActionSize, ActionSize), PadButtons.B)
         ];
 
-        foreach ((GamePadButton Control, PadButtons Button) button in _buttons)
+        foreach ((GamePadButton Component, PadButtons Button) button in _buttons)
         {
-            AddChild(button.Control);
+            AddChild(button.Component);
         }
     }
 

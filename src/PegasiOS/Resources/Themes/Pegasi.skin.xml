@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-  The Pegasi skin: the frames PegasiOS draws its controls with, the touch
-  controls of the UI kit (Aura.UI) and its shell's own.
+  The Pegasi skin: the frames PegasiOS draws its components with, the touch
+  components of the UI kit (Aura.UI) and its shell's own.
 
   This file and PegasiSheet.bmp are written by scripts/make-skin.py. Do not edit
   them by hand: change the script, run "make skin" and commit all three.
@@ -13,7 +13,7 @@
   stretch fills what the others leave.
 
   The kit loads the frames whose name starts with one of the families of
-  controls it knows (button, check, slider, rail, list, window, input, cursor),
+  components it knows (button, check, slider, rail, list, window, input, cursor),
   so every frame is named within one of them.
 -->
 

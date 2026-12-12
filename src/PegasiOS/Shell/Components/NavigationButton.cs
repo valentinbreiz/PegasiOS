@@ -4,7 +4,7 @@ using System.Drawing;
 using Aura.UI.Skin;
 using Aura.UI.Touch;
 
-namespace PegasiOS.Shell.Controls;
+namespace PegasiOS.Shell.Components;
 
 /// <summary>
 /// A button of the navigation bar: a glyph of the shell's skin instead of a text, on the bar's
