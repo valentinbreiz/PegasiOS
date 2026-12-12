@@ -14,7 +14,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 
 ## What works
 
-- The kernel builds for ARM64 against Cosmos 3.0.97 from nuget.org.
+- The kernel builds for ARM64 against Cosmos 3.0.101 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: About lists the hardware the kernel found, Inw4ders is a game, Tasks a Task Manager and Files a file manager.
 - The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch controls (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
@@ -24,7 +24,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - Its controls are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
-One thing does not hold on Cosmos 3.0.97: its collector has a defect that can halt the kernel once a module is loaded. Opening the game does, each time. About, the Task Manager and Files ran in every boot that opened them, but an earlier build, with another app, halted on a sequence of test packages that this one runs, so no app is out of its reach. The fix is merged in Cosmos and waits for a release: [On Cosmos 3.0.97](docs/app-architecture.md#on-cosmos-3097) has what was measured.
+Do not build it against an older Cosmos: the collector of the releases before 3.0.101 has a defect that can halt the kernel once a module is loaded. On 3.0.97, opening the game did, each time. [On Cosmos 3.0.101](docs/app-architecture.md#on-cosmos-30101) has what was measured.
 
 [docs/pinephone.md](docs/pinephone.md) has the phone's specifications, what the virtual machine reproduces of them, and what the real device still needs.
 
