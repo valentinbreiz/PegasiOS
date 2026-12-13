@@ -72,6 +72,9 @@ internal sealed class AppInterface
         imports.AddAction("leave", 0, Leave);
         imports.AddFunction("selected-index", 1, GetSelectedIndex);
         imports.AddAction("select", 2, Select);
+        imports.AddFunction("checked", 1, GetChecked);
+        imports.AddAction("set-checked", 2, SetChecked);
+        imports.AddAction("set-colors", 3, SetColors);
         imports.AddAction("on", 3, On);
         imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
@@ -344,6 +347,53 @@ internal sealed class AppInterface
         catch (AppException ex)
         {
             throw new WasmException($"app.select: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>checked(element): whether a switch is on, 1 or 0.</summary>
+    private int GetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.checked");
+        try
+        {
+            return element.IsChecked ? 1 : 0;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.checked: {ex.Message}");
+        }
+    }
+
+    /// <summary>set-checked(element, state): turns a switch on, or off with 0.</summary>
+    private int SetChecked(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-checked");
+        try
+        {
+            element.IsChecked = arguments[1] != 0;
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-checked: {ex.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>set-colors(element, colors, count): the colors of a grid of colors, each 0xRRGGBB.</summary>
+    private int SetColors(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        AppElement element = Element(arguments[0], "app.set-colors");
+        int[] colors = AppReader.ReadNumbers(memory, arguments[1], arguments[2], "app.set-colors");
+        try
+        {
+            element.SetColors(colors);
+        }
+        catch (AppException ex)
+        {
+            throw new WasmException($"app.set-colors: {ex.Message}");
         }
 
         return 0;

@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with two, About and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with three, About, Settings and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -37,7 +37,7 @@ flowchart TB
         screen["AppScreen<br/>the app on the screen"]
         layout["AppLayout<br/>the UI kit's touch components"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
-        interfaces["app, which every app has<br/>system, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
+        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -70,7 +70,8 @@ flowchart TB
 | `src/PegasiOS/Apps/Abi/` | the border: the names on a module (`AppAbi.cs`), and how a text or a list crosses (`AppReader.cs`, `AppWriter.cs`) |
 | `src/PegasiOS/Apps/Interfaces/` | what a module imports: `AppInterface.cs`, the `app` interface every app has, and the `*Interface.cs` a manifest can ask for, which `InterfaceFactory.cs` makes by name |
 | `src/PegasiOS/Hardware/` | what the kernel found of the machine when it started (`PhoneFacts.cs`, which `PhoneFactsReader.cs` reads), which `system` hands out |
-| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the network, the storage |
+| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the settings, the network, the storage |
+| `src/PegasiOS/Settings/` | the phone's settings, which `settings` reads and changes, and the file they are kept in (`PhoneSettings.cs`) |
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
@@ -92,7 +93,7 @@ Validation is what makes a module safe to run: it proves, before any of its code
 
 ## Opening an app
 
-When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About and the Store) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
+When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About, the Store and Settings) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
@@ -110,12 +111,13 @@ An app that is loaded stays loaded when another screen is shown. It keeps its mo
 
 ## The contract
 
-`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares seven interfaces (`app`, `system`, `memory`, `processes`, `storage`, `packages`, `wasm4`) and one world, `program`, which imports the seven and exports two functions. This is the world, without its comments:
+`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares eight interfaces (`app`, `system`, `settings`, `memory`, `processes`, `storage`, `packages`, `wasm4`) and one world, `program`, which imports the eight and exports two functions. This is the world, without its comments:
 
 ```wit
 world program {
   import app;
   import system;
+  import settings;
   import memory;
   import processes;
   import storage;
@@ -185,7 +187,8 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | Interface | What it gives | Who has it |
 |---|---|---|
 | `app` | the elements of the app's own layout, its events, its timers, a line in the log, leaving its own screen | every app |
-| `system` | the phone's up time, what the kernel found of the machine when it started (the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version), and how the network is set now: its device and its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has | an app whose manifest names it |
+| `system` | the phone's up time, the date and the time in its time zone, what the kernel found of the machine when it started (the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version), and how the network is set now: its device and its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has | an app whose manifest names it |
+| `settings` | the phone's settings: the accents it has, the accent, the tiles and the picture of Start, the time zone, the clock, and an address from a DHCP server or one set by hand; changing each | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
 | `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
@@ -325,6 +328,25 @@ The kernel reads the folder whole and sorts it before it writes a byte in the ap
 - Dates. Cosmos's driver stamps none on what it makes, and the interface gives none.
 - The room left on the volume. The driver counts the free clusters each time it is asked, which takes 1.3 to 2.1 s on the 32 GB volume.
 - The case of some names. A name another system wrote in lower case in a short entry, as `note.txt`, is listed in capitals: the driver does not read the two bits that say so. A longer name, or one in mixed case, is listed as it was written.
+
+## The settings
+
+The phone's settings are the kernel's (`Settings/PhoneSettings.cs`), and the `settings` interface is how an app reads and changes them. Settings is the app of the phone that does.
+
+| Setting | What it takes | Where it shows |
+|---|---|---|
+| The accent | one of ten colors, by its place in the list `accents` gives | the skin: the buttons, the switches, the pictures of the lists, what is selected |
+| The tiles | the accent on every tile, or three colors in turn | Start |
+| The picture | shown behind the tiles, or not | Start |
+| The time zone | a difference with UTC, a whole number of quarters of an hour from -12:00 to +14:00 | the clocks of the status bar and of Start, and `system.time` |
+| The clock | 24 or 12 hours | the clocks of the status bar and of Start |
+| The address | from a DHCP server, or an address, a subnet mask, a gateway and a DNS server set by hand | the network, at once |
+
+A change is checked, then in force when the function returns, then written to the storage: `/System/Settings.txt`, a line a setting, which the kernel reads when it starts, before the shell draws anything. It answers `saved`, `not-saved` when the storage has no volume or refused to write the file, and `invalid` for a value the setting does not take, which changes nothing. An app that asks for something no setting takes goes on: what it gave is an answer, not a mistake of the border. A line of the file the kernel does not read is left out with a line in the log, and an address set by hand that is no address leaves the phone asking a server.
+
+The shell does not wait for a call to draw a change. A setting that changed moves a revision of the settings, and the shell compares it with its own at the end of each pass: when they differ, it paints the skin's sheet in the accent, makes Start again and writes the clock. The skin is drawn once, in blue, by `scripts/make-skin.py`, which also writes `PegasiAccent.png`: for each pixel of the sheet, how much of it is the accent (red) and how much the color of a pressed button (green). Painting the sheet in another accent moves each pixel by those shares of the difference between the two colors, channel by channel (`Shell/AccentPainter.cs`). For each of the three other accents tried (green, red, slate), the script's own drawing in that accent and the blue sheet painted with the mask differ by one level of a channel at most, on 583 to 699 of the sheet's 88,894 pixels that are drawn.
+
+The phone's clock is taken as UTC. A time zone is only a difference with it: the phone has no table of the world's zones and of their summer times.
 
 ## Packages and the Store
 
@@ -547,7 +569,7 @@ It booted to its home screen in 7.4 to 7.7 s, three boots, where it took 7.3 to 
 
 The kernel with the Store:
 
-- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 or 10. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
+- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 to 11. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
 - The sequence of an app and seven packages made to fail ran once, through 31 collections.
 
 The kernel steers clear of a second defect, which the collector's fix does not touch and 3.0.101 still has. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. On 3.0.101 the kernel as it is now does too, three boots of three: two returned to address 0 and one to an address of the stack, and the same boot ran three times of three without the call. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
@@ -557,7 +579,7 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - Packages are not signed, and a package has no picture: every app's row in the Store has the same one, and its tile a letter.
 - The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem.
 - An app that is not on the screen does no work.
-- The system has no interface for the date, and none that gives an app the network: the system downloads packages and tells how the network is set, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
+- The system has no interface that gives an app the network: the system downloads packages, tells how the network is set and takes an address set by hand, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
 - The keyboard on the screen types in a dialog's field only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.

@@ -71,6 +71,32 @@ internal static class AppReader
         return texts;
     }
 
+    /// <summary>Reads a list of numbers the module passes, 32 bits each.</summary>
+    /// <param name="address">The address of the list's first number.</param>
+    /// <param name="count">How many numbers the list has.</param>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <exception cref="WasmException">The list is not inside the module's memory, or is too long.</exception>
+    public static int[] ReadNumbers(ReadOnlySpan<byte> memory, int address, int count, string function)
+    {
+        if (count < 0 || count > MaxItems)
+        {
+            throw new WasmException($"{function}: a list of {count} numbers, and the system reads {MaxItems} at most.");
+        }
+
+        if (address < 0 || (long)address + ((long)count * sizeof(int)) > memory.Length)
+        {
+            throw new WasmException($"{function}: a list of {count} numbers at {address} is outside the app's memory.");
+        }
+
+        int[] numbers = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            numbers[i] = BinaryPrimitives.ReadInt32LittleEndian(memory.Slice(address + (i * sizeof(int)), sizeof(int)));
+        }
+
+        return numbers;
+    }
+
     /// <summary>Reads the rows of a list the app passes, each laid as the world's "list-row" (<see cref="AppAbi"/>).</summary>
     /// <param name="function">The function the module called, for the message.</param>
     /// <exception cref="WasmException">The list or one of its texts is not inside the app's memory, is too long, or a row has a picture the system does not have.</exception>

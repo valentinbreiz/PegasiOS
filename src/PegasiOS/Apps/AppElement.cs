@@ -22,8 +22,8 @@ internal abstract class AppElement
     public string Kind { get; }
 
     /// <summary>
-    /// The row selected in a list, from 0, or -1 for none. Setting it scrolls nothing and
-    /// raises no event; an index past the last row selects none.
+    /// The row selected in a list, or the color chosen in a grid of colors, from 0, or -1 for
+    /// none. Setting it scrolls nothing and raises no event; an index past the last selects none.
     /// </summary>
     public virtual int SelectedIndex
     {
@@ -33,6 +33,13 @@ internal abstract class AppElement
 
     /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
     public virtual PadButtons HeldButtons => throw Missing("buttons");
+
+    /// <summary>Whether a switch is on. Setting it raises no event.</summary>
+    public virtual bool IsChecked
+    {
+        get => throw Missing("checked state");
+        set => throw Missing("checked state");
+    }
 
     protected AppElement(string id, string kind)
     {
@@ -80,6 +87,15 @@ internal abstract class AppElement
     public virtual void AddRows(IReadOnlyList<ListRow> rows)
     {
         throw Missing("rows");
+    }
+
+    /// <summary>
+    /// Replaces the colors of a grid of colors, each 0xRRGGBB, which chooses none. A grid has
+    /// room for so many.
+    /// </summary>
+    public virtual void SetColors(IReadOnlyList<int> colors)
+    {
+        throw Missing("colors");
     }
 
     /// <summary>Scrolls a list no further than it takes to show a row whole.</summary>

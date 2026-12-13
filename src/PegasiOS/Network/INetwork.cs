@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using PegasiOS.Settings;
 
 namespace PegasiOS.Network;
 
@@ -30,4 +31,12 @@ internal interface INetwork
     /// what it has, and only a download asks again.
     /// </summary>
     NetworkConfiguration ReadConfiguration();
+
+    /// <summary>
+    /// Has the phone take its address as the setting says, at once: an address set by hand is
+    /// in force when this returns, and one from a DHCP server is asked for the next time
+    /// something needs the network.
+    /// </summary>
+    /// <param name="address">The setting, which <see cref="AddressSettings.IsValidManual"/> accepted when it is set by hand.</param>
+    void UseAddress(AddressSettings address);
 }

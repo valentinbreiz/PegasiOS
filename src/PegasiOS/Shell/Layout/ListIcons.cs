@@ -14,7 +14,7 @@ internal static class ListIcons
     private const string FramePrefix = "list.icon.";
 
     /// <summary>What ends the name of each picture's frame, in the order of <see cref="RowIcon"/> after None.</summary>
-    private static readonly string[] s_names = ["folder", "file", "document", "music", "picture", "text", "video", "app"];
+    private static readonly string[] s_names = ["folder", "file", "document", "music", "picture", "text", "video", "app", "personalization", "time", "network"];
 
     /// <summary>The frames, in the order of the names. Read from the skin the first time one is asked for.</summary>
     private static Frame[]? s_frames;

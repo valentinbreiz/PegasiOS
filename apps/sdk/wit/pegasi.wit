@@ -35,6 +35,12 @@ interface app {
     video,
     /// An app.
     app,
+    /// A painter's palette: the phone's colors and how Start looks.
+    personalization,
+    /// A clock: the date and the time.
+    time,
+    /// The globe: the network.
+    network,
   }
 
   /// A row of a ListBox that has more than a title.
@@ -87,11 +93,21 @@ interface app {
   /// the one that leaves its screen.
   leave: func();
 
-  /// The row selected in a ListBox, from 0, or -1 for none.
+  /// The row selected in a ListBox, or the color chosen in a Swatches, from 0, or -1 for none.
   selected-index: func(element: u32) -> s32;
 
-  /// Selects a row of a ListBox, or none with -1. It raises no event.
+  /// Selects a row of a ListBox, or a color of a Swatches, or none with -1. It raises no event.
   select: func(element: u32, index: s32);
+
+  /// Whether a Switch is on.
+  checked: func(element: u32) -> bool;
+
+  /// Turns a Switch on or off. It raises no event.
+  set-checked: func(element: u32, state: bool);
+
+  /// The colors of a Swatches, each its red, green and blue, a byte each: 0xRRGGBB. It
+  /// chooses none. More colors than the Swatches has room for stops the app.
+  set-colors: func(element: u32, colors: list<u32>);
 
   /// Runs an action of the app each time its layout raises that event (onClick="endTask").
   /// An action is a number of the app's own, which "run" is called with.
@@ -120,9 +136,24 @@ interface app {
   buttons: func(element: u32) -> pad-buttons;
 }
 
-/// The phone as a whole: its clock, what the kernel found of the machine when it started, and
-/// how its network is set.
+/// The phone as a whole: its clock, the date and the time, what the kernel found of the machine
+/// when it started, and how its network is set.
 interface system {
+  /// A date and a time of the phone's time zone.
+  record local-time {
+    year: u32,
+    /// From 1, January, to 12.
+    month: u32,
+    /// From 1.
+    day: u32,
+    /// From 0 to 23.
+    hour: u32,
+    minute: u32,
+    second: u32,
+    /// From 0, Sunday, to 6, Saturday.
+    weekday: u32,
+  }
+
   /// The panel the phone draws on.
   record panel-info {
     /// Its width, in pixels.
@@ -162,6 +193,9 @@ interface system {
   /// Milliseconds since the kernel started. It wraps after 49 days.
   uptime: func() -> u32;
 
+  /// The date and the time it is, in the phone's time zone (settings).
+  time: func() -> local-time;
+
   /// The panel the phone draws on.
   panel: func() -> panel-info;
 
@@ -186,6 +220,89 @@ interface system {
   /// two it gives. After that a call tells what the phone has, and only a download asks
   /// again.
   network: func() -> network-info;
+}
+
+/// The phone's settings: its accent, how Start looks, its time zone, its clock and how it takes
+/// its network address. A change is in force when the function returns, and the shell shows it
+/// on the next frame. The system keeps the settings on the phone's storage and reads them when
+/// the phone starts: a storage with no volume keeps nothing.
+interface settings {
+  /// A color the phone can take as its accent: the color of its buttons, its switches and the
+  /// pictures of its lists, and of every tile when the tiles take it.
+  record accent-color {
+    name: string,
+    /// Its red, green and blue, a byte each: 0xRRGGBB.
+    color: u32,
+  }
+
+  /// How the phone looks and counts time.
+  record phone-settings {
+    /// The accent, as its place in what accents gives.
+    accent: u32,
+    /// Every tile of Start takes the accent. The tiles take three colors in turn otherwise.
+    accent-tiles: bool,
+    /// Start shows its picture behind the tiles.
+    wallpaper: bool,
+    /// The difference between the phone's time and UTC, in minutes: 60 for UTC+01:00.
+    time-offset: s32,
+    /// The clock counts 24 hours. It counts 12, with AM and PM, otherwise.
+    clock24: bool,
+  }
+
+  /// How the phone takes its network address. The four texts are what the user set by hand:
+  /// they are kept while a server gives the address, and empty when nothing was ever set.
+  record address-settings {
+    /// A DHCP server gives the phone its address.
+    automatic: bool,
+    address: string,
+    subnet-mask: string,
+    gateway: string,
+    dns-server: string,
+  }
+
+  /// What became of a change.
+  enum setting-result {
+    /// It is in force, and kept on the phone's storage.
+    saved,
+    /// It is in force until the phone restarts: the storage has no volume, or refused to keep it.
+    not-saved,
+    /// It is no value the setting takes: nothing changed.
+    invalid,
+  }
+
+  /// The colors the phone has for its accent, in the order a picker shows them.
+  accents: func() -> list<accent-color>;
+
+  /// The settings as they are now.
+  read: func() -> phone-settings;
+
+  /// How the phone takes its network address now. system.network tells the address it has.
+  address: func() -> address-settings;
+
+  /// Whether a change is kept: the storage has a volume to keep it on.
+  kept: func() -> bool;
+
+  /// The accent, by its place in what accents gives.
+  set-accent: func(index: u32) -> setting-result;
+
+  set-accent-tiles: func(accent-tiles: bool) -> setting-result;
+
+  set-wallpaper: func(shown: bool) -> setting-result;
+
+  /// The time zone, as its difference with UTC in minutes: a whole number of quarters of an
+  /// hour, from -720 (UTC-12:00) to 840 (UTC+14:00).
+  set-time-offset: func(minutes: s32) -> setting-result;
+
+  set-clock24: func(clock24: bool) -> setting-result;
+
+  /// Has a DHCP server give the phone its address: the address set by hand goes at once, and
+  /// the phone asks a server the next time something needs the network.
+  set-automatic-address: func() -> setting-result;
+
+  /// Gives the phone an address by hand, at once. The address and the subnet mask are IPv4
+  /// addresses, four numbers from 0 to 255 with a dot between two, and the mask is ones then
+  /// zeros. The gateway and the DNS server are addresses too, or empty for none.
+  set-manual-address: func(address: string, subnet-mask: string, gateway: string, dns-server: string) -> setting-result;
 }
 
 /// The kernel's page allocator and its collector, in figures.
@@ -435,6 +552,7 @@ interface wasm4 {
 world program {
   import app;
   import system;
+  import settings;
   import memory;
   import processes;
   import storage;

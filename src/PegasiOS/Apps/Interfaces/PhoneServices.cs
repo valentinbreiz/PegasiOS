@@ -5,14 +5,15 @@ using PegasiOS.Hardware;
 using PegasiOS.Network;
 using PegasiOS.Packages;
 using PegasiOS.Processes;
+using PegasiOS.Settings;
 using PegasiOS.Storage;
 
 namespace PegasiOS.Apps.Interfaces;
 
 /// <summary>
 /// What of the phone the system's interfaces work on: its processes, what the kernel found of
-/// the machine, its network, its storage, its packages, and its screen for a function the
-/// phone waits in.
+/// the machine, its settings, its network, its storage, its packages, and its screen for a
+/// function the phone waits in.
 /// The shell has one, and the interfaces of every app are made over it. An app never holds
 /// it: an interface hands out what its own functions give, to an app whose manifest names it.
 /// </summary>
@@ -23,6 +24,9 @@ internal sealed class PhoneServices
 
     /// <summary>What the kernel found of the machine.</summary>
     public PhoneFacts Facts { get; }
+
+    /// <summary>The phone's settings, and its time, which they put in its time zone.</summary>
+    public PhoneSettings Settings { get; }
 
     /// <summary>The phone's network, for how it is set.</summary>
     public INetwork Network { get; }
@@ -40,10 +44,11 @@ internal sealed class PhoneServices
     /// </summary>
     public Action ShowFrame { get; }
 
-    public PhoneServices(ProcessTable processes, PhoneFacts facts, INetwork network, IFileStore storage, IPackageManager packages, Action showFrame)
+    public PhoneServices(ProcessTable processes, PhoneFacts facts, PhoneSettings settings, INetwork network, IFileStore storage, IPackageManager packages, Action showFrame)
     {
         Processes = processes;
         Facts = facts;
+        Settings = settings;
         Network = network;
         Storage = storage;
         Packages = packages;

@@ -4,14 +4,19 @@ components of the UI kit (Aura.UI) and the shell's own.
 
     scripts/make-skin.py
 
-Writes two files under src/PegasiOS/Resources/Themes:
+Writes three files under src/PegasiOS/Resources/Themes:
 
     PegasiSheet.bmp   every picture, side by side on one sheet
     Pegasi.skin.xml   where each picture is on the sheet and how it stretches
+    PegasiAccent.png  how much of each pixel of the sheet is the accent
 
-Both are in the skin format of the UI kit (Aura.UI) and both are committed: the
-kernel build does not run this script. To change a color, a size or a shape,
-change it here, run `make skin`, and commit the script with the two files.
+The first two are in the skin format of the UI kit (Aura.UI). The third is the
+phone's own: the sheet is drawn in the first accent color of the phone's
+palette, and the kernel paints it in another one with this picture, whose red
+is the share of the accent in a pixel and whose green the share of its pressed
+color. All three are committed: the kernel build does not run this script. To
+change a color, a size or a shape, change it here, run `make skin`, and commit
+the script with the three files.
 
 A picture is a few shapes laid one over the other. The edge of a shape is
 smoothed over one pixel: a pixel the shape half covers is half transparent.
@@ -26,11 +31,29 @@ import math
 import os
 import struct
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THEMES = os.path.join(ROOT, "src", "PegasiOS", "Resources", "Themes")
 SKIN = "Pegasi"
 SHEET = SKIN + "Sheet"
+ACCENT_MASK = SKIN + "Accent"
+
+
+class AccentColor(tuple):
+    """A color the phone's accent replaces: the kernel paints it in the accent the user chose.
+
+    `channel` is where the picture of the accent's shares keeps this color's share of a
+    pixel: 0, its red, for the accent, 1, its green, for its pressed color. A shape of another
+    color is left as it is, even one of the same red, green and blue.
+    """
+
+    channel: int
+
+    def __new__(cls, red, green, blue, channel):
+        color = super().__new__(cls, (red, green, blue))
+        color.channel = channel
+        return color
 
 # The sheet's size. The pictures are packed in rows, GAP transparent pixels apart.
 SHEET_WIDTH = 512
@@ -44,8 +67,10 @@ SURFACE_PRESSED = (0x26, 0x38, 0x5E)
 SEPARATOR = (0x26, 0x33, 0x52)
 WHITE = (0xFF, 0xFF, 0xFF)
 DIM = (0x9F, 0xB0, 0xC8)
-ACCENT = (0x2F, 0x8F, 0xE8)
-ACCENT_PRESSED = (0x7C, 0xC4, 0xFF)
+# The first accent of the phone's palette and its pressed color, which src/PegasiOS/Shell/Accent.cs
+# gives too: the kernel paints the sheet in another accent from these two.
+ACCENT = AccentColor(0x2F, 0x8F, 0xE8, 0)
+ACCENT_PRESSED = AccentColor(0x7C, 0xC4, 0xFF, 1)
 OFF = (0x4A, 0x56, 0x6E)
 QUIET_PRESSED = (0x36, 0x4C, 0x7A)
 TILES = [(0x2F, 0x8F, 0xE8), (0x2E, 0xA8, 0x7E), (0xD9, 0x7A, 0x2B)]
@@ -104,6 +129,21 @@ def outside(shape):
     return lambda px, py: -shape(px, py)
 
 
+def within(shape, bounds):
+    """What two shapes both cover."""
+    return lambda px, py: max(shape(px, py), bounds(px, py))
+
+
+def ellipse(center_x, center_y, radius_x, radius_y):
+    """An ellipse around a point of the picture. Its distance is a close one, which smooths its edge as well."""
+
+    def distance(px, py):
+        scale = min(radius_x, radius_y)
+        return (math.hypot((px - center_x) / radius_x, (py - center_y) / radius_y) - 1.0) * scale
+
+    return distance
+
+
 def outline(shape, thickness):
     """The edge of a shape, `thickness` pixels of it, inside the shape."""
     return lambda px, py: abs(shape(px, py) + thickness / 2) - thickness / 2
@@ -150,15 +190,31 @@ class Picture:
         self.width = width
         self.height = height
         self.layers = layers
+        self._rendered = None
 
     def rows(self):
         """The pixels as rows of (red, green, blue, alpha), the top row first."""
-        result = []
+        return self._render()[0]
+
+    def accent_rows(self):
+        """How much of each pixel is the accent and its pressed color, as rows of (accent, pressed), 0 to 255."""
+        return self._render()[1]
+
+    def _render(self):
+        if self._rendered is not None:
+            return self._rendered
+
+        pixels = []
+        shares = []
         for y in range(self.height):
             row = []
+            share_row = []
             for x in range(self.width):
-                # Colors are summed already multiplied by their alpha, then divided back.
+                # Colors are summed already multiplied by their alpha, then divided back. So
+                # are the shares of the two accent colors, which a pixel's color is made of
+                # in the same proportions.
                 red = green = blue = alpha = 0.0
+                accent = [0.0, 0.0]
                 for color, shape in self.layers:
                     # How much of the pixel the shape covers, from the distance of its
                     # center to the shape's edge: inside is negative.
@@ -167,16 +223,27 @@ class Picture:
                     green = color[1] * coverage + green * (1.0 - coverage)
                     blue = color[2] * coverage + blue * (1.0 - coverage)
                     alpha = coverage + alpha * (1.0 - coverage)
+                    for channel in range(2):
+                        mine = isinstance(color, AccentColor) and color.channel == channel
+                        accent[channel] = (coverage if mine else 0.0) + accent[channel] * (1.0 - coverage)
 
                 if alpha > 0.0:
                     pixel = (round(red / alpha), round(green / alpha), round(blue / alpha), round(alpha * 255))
+                    share = tuple(round(255 * accent[channel] / alpha) for channel in range(2))
                 else:
                     # A pixel outside every shape keeps the bottom shape's color under an
                     # alpha of 0, so an editor that smooths the sheet finds no black there.
-                    pixel = (*self.layers[0][0], 0)
+                    # It follows the accent when that color is one.
+                    bottom = self.layers[0][0]
+                    pixel = (*bottom, 0)
+                    share = tuple(255 if isinstance(bottom, AccentColor) and bottom.channel == channel else 0 for channel in range(2))
                 row.append(pixel)
-            result.append(row)
-        return result
+                share_row.append(share)
+            pixels.append(row)
+            shares.append(share_row)
+
+        self._rendered = (pixels, shares)
+        return self._rendered
 
 
 class Frame:
@@ -227,6 +294,11 @@ def rounded(color, size, radius):
     return Picture(size, size, (color, box(0, 0, size, size, radius + 0.5)))
 
 
+def switch(track, knob_x):
+    """A whole switch: the track, a pill, and the knob around the pixel (knob_x, 26)."""
+    return Picture(96, 52, (track, box(0, 0, 96, 52, 26)), (WHITE, disc(knob_x, 26, 20)))
+
+
 ICON = 56
 GLYPH = 40
 KEY_GLYPH = 32
@@ -255,6 +327,14 @@ def list_icons():
         disc(20, 38, 4), disc(34, 35, 4), box(22, 19, 3, 19), box(36, 16, 3, 19),
         polygon((22, 17), (39, 14), (39, 20), (22, 23)))
     squares = union(box(14, 14, 12, 12, 3.5), box(30, 14, 12, 12, 3.5), box(14, 30, 12, 12, 3.5), box(30, 30, 12, 12, 3.5))
+    # A painter's palette: a disc with a notch in its rim for the thumb and four spots of paint.
+    palette = cut(disc(27, 27, 16), union(disc(39, 38, 7), disc(18, 30, 3), disc(19, 21, 3), disc(27, 16, 3), disc(36, 20, 3)))
+    # A clock: its rim and its two hands, at ten past ten.
+    clock = union(outline(disc(27, 27, 16), 3.5), stroke(3.5, (27.5, 27.5), (27.5, 18)), stroke(3.5, (27.5, 27.5), (34, 31)))
+    # The globe: its rim, a meridian and the equator.
+    globe = union(
+        outline(disc(27, 27, 16), 3), outline(ellipse(27.5, 27.5, 7.5, 16.5), 3),
+        within(box(11, 26, 33, 3), disc(27, 27, 16)))
     return [
         Frame("list.icon.folder", icon(ACCENT, (WHITE, folder))),
         Frame("list.icon.file", icon(PAPER, (WHITE, PAGE), (PAPER_FOLD, PAGE_FOLD))),
@@ -264,6 +344,9 @@ def list_icons():
         Frame("list.icon.music", icon(TILES[2], (WHITE, notes))),
         Frame("list.icon.video", icon(VIDEO, (WHITE, box(12, 17, 32, 22, 5)), (VIDEO, polygon((24, 21), (34, 28), (24, 35))))),
         Frame("list.icon.app", icon(ACCENT, (WHITE, squares))),
+        Frame("list.icon.personalization", icon(ACCENT, (WHITE, palette))),
+        Frame("list.icon.time", icon(ACCENT, (WHITE, clock))),
+        Frame("list.icon.network", icon(ACCENT, (WHITE, globe))),
     ]
 
 
@@ -318,11 +401,23 @@ def frames():
             Frame("button.normal", rounded(ACCENT, 36, 16), 17, 17, 17, 17),
             Frame("button.pressed", rounded(ACCENT_PRESSED, 36, 16), 17, 17, 17, 17),
         ]),
-        ("AppTile: the square under the letter, one color per tile in turn", [
+        ("AppTile: the square under the letter, one color per tile in turn or the accent for every tile", [
             Frame("button.tile.1", rounded(TILES[0], 60, 28), 29, 29, 29, 29),
             Frame("button.tile.2", rounded(TILES[1], 60, 28), 29, 29, 29, 29),
             Frame("button.tile.3", rounded(TILES[2], 60, 28), 29, 29, 29, 29),
+            Frame("button.tile.accent", rounded(ACCENT, 60, 28), 29, 29, 29, 29),
             Frame("button.tile.pressed", rounded(ACCENT_PRESSED, 60, 28), 29, 29, 29, 29),
+        ]),
+        ("Switch: the whole switch, off and on, at rest and under the finger", [
+            Frame("check.off.normal", switch(OFF, 26)),
+            Frame("check.off.depressed", switch(ACCENT_PRESSED, 26)),
+            Frame("check.on.normal", switch(ACCENT, 69)),
+            Frame("check.on.depressed", switch(ACCENT_PRESSED, 69)),
+        ]),
+        ("Swatches: the screen's color around the corners of a color, the ring of the color chosen and of the one under the finger", [
+            Frame("check.swatch.mask", Picture(40, 40, (BACKGROUND, outside(box(0, 0, 40, 40, 14.5)))), 19, 19, 19, 19, corners_only=True),
+            Frame("check.swatch.on", Picture(40, 40, (WHITE, outline(box(0, 0, 40, 40, 14.5), 5))), 19, 19, 19, 19),
+            Frame("check.swatch.pressed", Picture(40, 40, (DIM, outline(box(0, 0, 40, 40, 14.5), 5))), 19, 19, 19, 19),
         ]),
         ("NavigationButton: what lights up under the finger, and the two glyphs", [
             Frame("button.navigation.pressed", rounded(SURFACE_PRESSED, 36, 16), 17, 17, 17, 17),
@@ -391,6 +486,30 @@ def draw_sheet(positions):
     return sheet
 
 
+def draw_accent(positions):
+    """The share of the accent and of its pressed color in each pixel of the sheet, as rows of (accent, pressed)."""
+    shares = [[(0, 0)] * SHEET_WIDTH for _ in range(SHEET_HEIGHT)]
+    for picture, (x, y) in positions.items():
+        for dy, row in enumerate(picture.accent_rows()):
+            shares[y + dy][x:x + picture.width] = row
+    return shares
+
+
+def png(shares):
+    """The shares as an RGB picture: the accent's in its red, the pressed color's in its green, no blue."""
+    raw = bytearray()
+    for row in shares:
+        raw.append(0)  # no filter on the row
+        for accent, pressed in row:
+            raw += bytes((accent, pressed, 0))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", SHEET_WIDTH, SHEET_HEIGHT, 8, 2, 0, 0, 0)  # 8 bits, truecolor
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+
+
 def bmp(sheet):
     """The sheet as a 32-bit BMP with an alpha channel, the kind the kit's skins are stored in."""
     pixels = bytearray()
@@ -414,8 +533,9 @@ XML_HEAD = f"""<?xml version="1.0" encoding="utf-8" ?>
   The {SKIN} skin: the frames PegasiOS draws its components with, the touch
   components of the UI kit (Aura.UI) and its shell's own.
 
-  This file and {SHEET}.bmp are written by scripts/make-skin.py. Do not edit
-  them by hand: change the script, run "make skin" and commit all three.
+  This file, {SHEET}.bmp and {ACCENT_MASK}.png are written by
+  scripts/make-skin.py. Do not edit them by hand: change the script, run
+  "make skin" and commit all four.
 
   The format is the one of the UI kit's skins (Aura.UI). A frame is one region
   of the sheet or several. A region placed left, right, top or bottom keeps its
@@ -473,10 +593,12 @@ def main():
         file.write(bmp(draw_sheet(positions)))
     with open(os.path.join(THEMES, SKIN + ".skin.xml"), "w", encoding="utf-8", newline="\n") as file:
         file.write(xml(groups, positions))
+    with open(os.path.join(THEMES, ACCENT_MASK + ".png"), "wb") as file:
+        file.write(png(draw_accent(positions)))
 
     used = max(y + picture.height for picture, (_, y) in positions.items())
     print(f"{len(names)} frames, {len(positions)} pictures, {used} of {SHEET_HEIGHT} rows of the sheet used")
-    print(f"wrote {os.path.relpath(THEMES, ROOT)}/{SHEET}.bmp and {SKIN}.skin.xml")
+    print(f"wrote {os.path.relpath(THEMES, ROOT)}/{SHEET}.bmp, {SKIN}.skin.xml and {ACCENT_MASK}.png")
 
 
 if __name__ == "__main__":

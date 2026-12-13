@@ -1,6 +1,6 @@
 # Store
 
-The Store installs apps on the phone. The phone comes with two apps, About and the Store, which is behind the Store tile. Every other app is installed by the Store from an online repository, `https://aura.valentin.bzh/pegasi`: a list, `repository.json`, and one file for each package, in the format of [Aura's repository](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages).
+The Store installs apps on the phone. The phone comes with three apps, About, Settings and the Store, which is behind the Store tile. Every other app is installed by the Store from an online repository, `https://aura.valentin.bzh/pegasi`: a list, `repository.json`, and one file for each package, in the format of [Aura's repository](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages).
 
 <p align="center">
   <img src="../../docs/images/store-app.png" alt="The Store running in PegasiOS" width="320"><br>

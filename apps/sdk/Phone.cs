@@ -3,14 +3,20 @@
 namespace PegasiOS.Sdk;
 
 /// <summary>
-/// The phone as a whole, its clock, what the system found of the machine when it started and
-/// how its network is set: the "system" interface. An app has it when its package.xml asks, with
-/// &lt;Uses interface="system" /&gt;; without it, the app is not loaded.
+/// The phone as a whole, its clock and the date and time, what the system found of the machine
+/// when it started and how its network is set: the "system" interface. An app has it when its
+/// package.xml asks, with &lt;Uses interface="system" /&gt;; without it, the app is not loaded.
 /// </summary>
 public static class Phone
 {
     /// <summary>Milliseconds since the phone started.</summary>
     public static uint Uptime => SystemImports.Uptime();
+
+    /// <summary>
+    /// The date and the time it is, in the phone's time zone, which <see cref="Settings" />
+    /// sets. An app reads it here: .NET's DateTime.Now has no clock on the phone and throws.
+    /// </summary>
+    public static LocalTime Time => SystemImports.Time();
 
     /// <summary>
     /// The panel the phone draws on: its size in pixels, and the display that drives it, with

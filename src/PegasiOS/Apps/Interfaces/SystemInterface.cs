@@ -9,8 +9,9 @@ using PegasiOS.Wasm;
 namespace PegasiOS.Apps.Interfaces;
 
 /// <summary>
-/// The "system" interface: what any app may know of the phone it runs on. Its clock, what the
-/// kernel found of the machine when it started, and how its network is set.
+/// The "system" interface: what any app may know of the phone it runs on. Its clock and the
+/// date and time in its time zone, what the kernel found of the machine when it started, and
+/// how its network is set.
 /// </summary>
 internal static class SystemInterface
 {
@@ -36,16 +37,23 @@ internal static class SystemInterface
     private const int NetworkDnsServerOffset = 40;
     private const int NetworkSize = 48;
 
+    // A date and a time: year, month, day, hour, minute, second, weekday, a number each.
+    private const int TimeFields = 7;
+
     /// <param name="facts">What the kernel found of the machine.</param>
     /// <param name="network">The phone's network, for how it is set.</param>
     /// <param name="uptime">Milliseconds since the kernel started.</param>
+    /// <param name="time">The date and the time it is, in the phone's time zone.</param>
     /// <param name="writer">Writes what a function returns into the app's memory.</param>
-    public static WasmImports Create(PhoneFacts facts, INetwork network, Func<long> uptime, AppWriter writer)
+    public static WasmImports Create(PhoneFacts facts, INetwork network, Func<long> uptime, Func<DateTime> time, AppWriter writer)
     {
         WasmImports imports = new(AppAbi.Interface(Name));
 
         // uptime(): milliseconds since the kernel started. It wraps after 49 days.
         imports.AddFunction("uptime", 0, (memory, arguments) => (int)uptime());
+
+        // time(result): the record is written at "result".
+        imports.AddAction("time", 1, (memory, arguments) => WriteTime(time(), writer, arguments[0]));
 
         // panel(result) and disk(result): the record is written at "result".
         imports.AddAction("panel", 1, (memory, arguments) => WritePanel(facts, writer, arguments[0]));
@@ -98,6 +106,20 @@ internal static class SystemInterface
         writer.WriteText(result + NetworkSubnetMaskOffset, configuration.SubnetMask, Function);
         writer.WriteText(result + NetworkGatewayOffset, configuration.Gateway, Function);
         writer.WriteText(result + NetworkDnsServerOffset, configuration.DnsServer, Function);
+        return 0;
+    }
+
+    private static int WriteTime(DateTime now, AppWriter writer, int result)
+    {
+        const string Function = "system.time";
+
+        writer.Require(result, TimeFields * sizeof(int), Function);
+        int[] fields = [now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, (int)now.DayOfWeek];
+        for (int i = 0; i < fields.Length; i++)
+        {
+            writer.WriteInt32(result + (i * sizeof(int)), fields[i], Function);
+        }
+
         return 0;
     }
 
