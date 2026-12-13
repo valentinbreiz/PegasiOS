@@ -124,7 +124,7 @@ An app has a memory of its own, which the kernel holds to 4 MiB: past it, the ap
 
 A module is validated before any of its code runs: the check that its code stays on its own stack and within the functions and the memory the module declares, which the rest stands on. It is also most of the time a module takes to load, so it is done once, where the kernel is built. The build validates every `.wasm` file it embeds, with the kernel's own engine (`src/PegasiOS.WasmValidator`), and stops on one that is not valid. The kernel loads those files without validating them again. A module that did not come through the build is validated on the phone: the modules of a package the Store installs are validated before the package is written to the storage, and again the first time each is read after the phone starts, since a disk can be written from outside. The imports of every module are matched each time it is loaded.
 
-Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. A cartridge runs inside its app, and its time is the app's.
+Every app whose code is loaded is a process, and so is the shell. They all run on the kernel's one loop, which counts the time it spends in each. Only the app on the screen runs: the others wait where they were. Home leaves an app where it was, and Back from its main page ends it. A cartridge runs inside its app, and its time is the app's.
 
 ### Writing an app
 
@@ -177,7 +177,7 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 
 | Element | Attributes | Events |
 |---|---|---|
-| `Screen`, the root | `title` | `onBack`: Back runs the app's code, which leaves the screen when it wants to |
+| `Screen`, the root | `title` | `onBack`: Back runs the app's code, which leaves the app when it wants to |
 | `Page`, of elements of the screen: a screen shows one of its pages at a time | `id`, `title` (what the top of the screen says while the page is shown) | |
 | `Label` | `id`, `text`, `color` (`text` or `dim`), `wrap` (a long text goes on several lines), `fill` (it takes the height that is left) | |
 | `Button` | `id`, `text` | `onClick` |

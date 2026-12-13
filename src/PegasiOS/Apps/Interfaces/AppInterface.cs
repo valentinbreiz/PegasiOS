@@ -319,7 +319,7 @@ internal sealed class AppInterface
         return 0;
     }
 
-    /// <summary>leave(): leaves the app's screen for the one it was opened from, once the app's code has returned.</summary>
+    /// <summary>leave(): leaves the app's screen for the one it was opened from, once the app's code has returned, and ends the app.</summary>
     private int Leave(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
         _view.Leave();

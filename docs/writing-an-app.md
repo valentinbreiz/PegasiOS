@@ -246,7 +246,7 @@ What follows from it:
 - Return soon. The phone has one loop and waits for the call, so nothing else moves on the screen until it returns. A call that runs past 20 million instructions stops the app. That is a little over two seconds in the virtual machine.
 - A timer runs only while the app is on the screen, since the system calls no other app. One that came due several times while another screen was shown runs once when the app is back.
 - A timer runs for the first time one period after `App.Every`. Call the action yourself in `Start`, as `ShowUptime()` here, for a screen that is filled at once.
-- Back and Home leave the app where it is: opened again, it has kept its fields and its screen. An app the Task Manager ended, or one that stopped, starts again from `Start`. An app can have Back for itself: see [Back](#back).
+- Home leaves the app where it is: opened again, it has kept its fields and its screen. Back from its main page ends it, as the Task Manager's End task does, and an app that ended, or one that stopped, starts again from `Start`. An app can have Back for itself: see [Back](#back).
 - An event of the layout the code gave no action for does nothing, and leaves a line in the log: `[Laps] the event 'clear' has no action`.
 
 ## The screen
@@ -425,7 +425,7 @@ The dialog is closed by the time `create` runs. To ask again, for a name that wi
 
 ### Back
 
-Back leaves an app's screen, and the app waits where it was. A `Screen` with `onBack="back"` gets that event in place of it, and its code says what Back does: `App.Leave()` leaves the screen, once the action has returned. A dialog that is open takes Back first, and Home always leaves.
+Back leaves an app's screen and ends the app. A `Screen` with `onBack="back"` gets that event in place of it, and its code says what Back does: `App.Leave()` leaves the screen and ends the app, once the action has returned, so an app of several pages calls it from its first one. A dialog that is open takes Back first. Home always leaves, and the app waits where it was.
 
 ```csharp
 App.On("back", () =>
@@ -648,7 +648,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Show or hide a bar of commands, open or close a dialog | `element.Show()`, `element.Hide()` |
 | Show another page of the screen | `element.Show()` |
 | Dim a command | `element.Enabled = false` |
-| Leave the app's screen | `App.Leave()` |
+| Leave the app's screen, which ends the app | `App.Leave()` |
 | Answer an event of the layout | `App.On("name", action)` |
 | Run an action on a period | `App.Every(milliseconds, action)` |
 | Write a line in the log | `App.Log(text)` |

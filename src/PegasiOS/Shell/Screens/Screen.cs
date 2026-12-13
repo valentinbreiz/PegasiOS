@@ -72,6 +72,15 @@ internal abstract class Screen : Container
         return false;
     }
 
+    /// <summary>
+    /// Called when Back left the screen from its main page, once the shell has hidden it and
+    /// before it shows the screen it was opened from. Home, or a screen opened over this one,
+    /// does not call it.
+    /// </summary>
+    public virtual void Left()
+    {
+    }
+
     /// <summary>Adds the screen's title, in large letters, at the top.</summary>
     /// <returns>The title, for a screen that changes what it says.</returns>
     protected ScaledLabel AddTitle(string title)
