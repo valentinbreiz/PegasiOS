@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Aura.UI;
+using Aura.UI.Components;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -13,6 +14,7 @@ using PegasiOS.Hardware;
 using PegasiOS.Network;
 using PegasiOS.Packages;
 using PegasiOS.Processes;
+using PegasiOS.Settings;
 using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Screens;
 using PegasiOS.Storage;
@@ -53,6 +55,9 @@ internal sealed class PhoneShell
     /// <summary>What <see cref="PackageManager.Revision"/> was when the screens and the tiles were last made.</summary>
     private int _packagesRevision = -1;
 
+    /// <summary>What <see cref="PhoneSettings.Revision"/> was when the shell last took the settings.</summary>
+    private int _settingsRevision;
+
     /// <summary>The screens opened, in order; the last one is shown. The home screen is always first.</summary>
     private readonly List<Screen> _history = [];
 
@@ -84,13 +89,21 @@ internal sealed class PhoneShell
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts, INetwork network, IFileStore storage, PackageManager packages)
+    /// <summary>The phone's settings, which the shell takes at the end of each pass they changed in.</summary>
+    public PhoneSettings Settings { get; }
+
+    public PhoneShell(Canvas canvas, PhoneFacts facts, PhoneSettings settings, INetwork network, IFileStore storage, PackageManager packages)
     {
         _canvas = canvas;
         _packages = packages;
         Width = canvas.Width;
         Height = canvas.Height;
-        Services = new PhoneServices(Processes, facts, network, storage, packages, ShowFrame);
+        Settings = settings;
+        Services = new PhoneServices(Processes, facts, settings, network, storage, packages, ShowFrame);
+
+        // The skin in the accent the settings have, before any component is drawn.
+        ShellSkin.UseAccent(settings.Accent);
+        _settingsRevision = settings.Revision;
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
@@ -195,9 +208,11 @@ internal sealed class PhoneShell
     /// <summary>
     /// Takes the pointer and the keys, lets the bars and the screen shown react, and moves the clock.
     /// </summary>
+    /// <param name="utc">The time of the phone's clock, which is UTC: the shell shows it in the phone's time zone.</param>
     /// <returns>True when the picture changed and Draw has to run.</returns>
-    public bool Update(DateTime now)
+    public bool Update(DateTime utc)
     {
+        DateTime now = Settings.LocalTime(utc);
         PointerManager pointer = Gui.Pointer;
         pointer.Update();
         KeyboardInput.Update();
@@ -218,10 +233,19 @@ internal sealed class PhoneShell
         {
         }
 
+        // What the app shown changed of the settings, before the clock is written in the way
+        // they say: a time zone or a format is in force on the frame that follows the change.
+        if (Settings.Revision != _settingsRevision)
+        {
+            _settingsRevision = Settings.Revision;
+            ApplySettings();
+            now = Settings.LocalTime(utc);
+        }
+
         if (now.Minute != _minute)
         {
             _minute = now.Minute;
-            _statusBar.Time = Clock.Time(now);
+            _statusBar.Time = Clock.Time(now, Settings.Clock24);
         }
 
         // A tap on a bar may have opened another screen: this one's turn is over then.
@@ -320,6 +344,25 @@ internal sealed class PhoneShell
         _apps.Clear();
         _apps.AddRange(kept);
         _home.SetApps(_apps);
+    }
+
+    /// <summary>
+    /// Takes the settings that changed: the skin in their accent, Start as they say, and the
+    /// clock written again in their time zone and their way of counting.
+    /// </summary>
+    private void ApplySettings()
+    {
+        ShellSkin.UseAccent(Settings.Accent);
+        _home.ApplySettings();
+        _minute = -1;
+
+        // The skin's sheet may have changed under every component, those of the screens that
+        // are not shown too: each is drawn again the next time it shows.
+        List<Component> components = Component.Components;
+        for (int i = 0; i < components.Count; i++)
+        {
+            components[i].MarkDirty();
+        }
     }
 
     /// <summary>Marks where the finger is on the frame that was composed, and puts the frame on the panel.</summary>

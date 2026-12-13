@@ -18,5 +18,14 @@ internal enum RowIcon
     Picture,
     Text,
     Video,
-    App
+    App,
+
+    /// <summary>A painter's palette: the phone's colors and how Start looks.</summary>
+    Personalization,
+
+    /// <summary>A clock: the date and the time.</summary>
+    Time,
+
+    /// <summary>The globe: the network.</summary>
+    Network
 }

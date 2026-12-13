@@ -31,7 +31,9 @@ internal static class InterfaceFactory
         switch (name)
         {
             case SystemInterface.Name:
-                return SystemInterface.Create(services.Facts, services.Network, Uptime, writer);
+                return SystemInterface.Create(services.Facts, services.Network, Uptime, () => services.Settings.LocalTime(DateTime.UtcNow), writer);
+            case SettingsInterface.Name:
+                return SettingsInterface.Create(services.Settings, services.Network, writer);
             case MemoryInterface.Name:
                 return MemoryInterface.Create();
             case ProcessesInterface.Name:

@@ -29,7 +29,12 @@ namespace PegasiOS.Shell.Layout;
 /// screen has left, and what follows it sits at the bottom).</item>
 /// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal
 /// Stack. It can show how far what it started is.</item>
-/// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right).</item>
+/// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right),
+/// onClick (a tap on the row: it lights up under the finger and shows an arrow). A Row can hold a
+/// Switch, on its right in place of its text: it then has a label only.</item>
+/// <item>Switch, in a Row: id, checked ("true" or "false", the default), onChange (a tap turned it).</item>
+/// <item>Swatches, a grid of colors a finger picks one of, which the app's code gives: id, rows (how
+/// many rows of colors it has room for, 2 by default), onChange (a tap chose another color).</item>
 /// <item>ListBox, which a finger scrolls: id, rows (how many rows of one line it has room for, 4 by
 /// default) or fill ("true": it takes the height the screen has left), onChange (a tap selected
 /// another row), onTap (a row was tapped), onHold (a finger stayed on a row), onMark (a tap
@@ -58,6 +63,10 @@ internal static class LayoutLoader
 
     private const int DefaultSpacing = 24;
     private const int DefaultListRows = 4;
+    private const int DefaultSwatchRows = 2;
+
+    /// <summary>Space between a row's switch and the right edge of its card.</summary>
+    private const int AccessoryPadding = 20;
 
     /// <summary>Space between a dialog and each side of the screen's content.</summary>
     private const int DialogMargin = 24;
@@ -174,6 +183,10 @@ internal static class LayoutLoader
                 return BuildCard(element, layout);
             case "ListBox":
                 return BuildList(element, layout);
+            case "Swatches":
+                return BuildSwatches(element, layout);
+            case "Switch":
+                throw layout.Error("<Switch> is not in a <Row>: a Switch sits on the right of a Row of a Card.");
             case "CommandBar":
                 return BuildCommandBar(element, layout);
             case "Command":
@@ -255,6 +268,7 @@ internal static class LayoutLoader
         CheckAttributes(element, layout);
 
         List<CardRow> rows = [];
+        List<Switch?> switches = [];
         foreach (NanoXMLNode child in element.SubNodes)
         {
             if (child.Name != "Row")
@@ -262,34 +276,122 @@ internal static class LayoutLoader
                 throw layout.Error($"<{child.Name}> cannot be in a <Card>: a Card holds Rows.");
             }
 
-            CheckAttributes(child, layout, "id", "label", "text");
+            CheckAttributes(child, layout, "id", "label", "text", "onClick");
             string label = Attribute(child, "label") ?? throw layout.Error("<Row> has no label.");
-            foreach (NanoXMLNode inner in child.SubNodes)
+            string? id = Attribute(child, "id");
+            string? text = Attribute(child, "text");
+            string? click = Attribute(child, "onClick");
+
+            NanoXMLNode? accessory = RowSwitch(child, layout);
+            if (accessory is not null && (id is not null || text is not null || click is not null))
             {
-                throw layout.Error($"<{inner.Name}> cannot be in a <Row>: a Row holds nothing.");
+                throw layout.Error("a <Row> with a <Switch> has a label only: the switch is in the place of its text, and the id and onChange go on the switch.");
             }
 
-            CardRow row = new(label, Attribute(child, "text") ?? string.Empty, 0, 0, layout.ContentWidth);
+            CardRow row = new(label, text ?? string.Empty, 0, 0, layout.ContentWidth)
+            {
+                Click = layout.Handler(click)
+            };
             layout.AddPlacedComponent(row);
             rows.Add(row);
+            switches.Add(accessory is null ? null : BuildSwitch(accessory, layout));
 
-            string? id = Attribute(child, "id");
             if (id is not null)
             {
                 layout.Register(new RowElement(id, row));
             }
         }
 
-        // The rows are the card's children, which places them: the layout owns them only
-        // until the card does.
+        // The rows and their switches are the card's children, which places them: the layout
+        // owns them only until the card does.
         Card card = Card.OfRows(layout.ContentWidth, rows.ToArray());
         for (int i = 0; i < rows.Count; i++)
         {
             layout.Components.Remove(rows[i]);
+
+            Switch? control = switches[i];
+            if (control is not null)
+            {
+                card.AddAccessory(rows[i], control, AccessoryPadding);
+                layout.Components.Remove(control);
+            }
         }
 
         ControlNode node = layout.AddComponent(card);
         node.HorizontalAlignment = Alignment.Stretch;
+        return node;
+    }
+
+    /// <summary>The Switch a Row holds, null when it holds nothing.</summary>
+    private static NanoXMLNode? RowSwitch(NanoXMLNode row, AppLayout layout)
+    {
+        NanoXMLNode? found = null;
+        foreach (NanoXMLNode child in row.SubNodes)
+        {
+            if (child.Name != "Switch")
+            {
+                throw layout.Error($"<{child.Name}> cannot be in a <Row>: a Row holds a Switch, or nothing.");
+            }
+
+            if (found is not null)
+            {
+                throw layout.Error("a <Row> holds one <Switch> at most.");
+            }
+
+            found = child;
+        }
+
+        return found;
+    }
+
+    private static Switch BuildSwitch(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "checked", "onChange");
+        foreach (NanoXMLNode inner in element.SubNodes)
+        {
+            throw layout.Error($"<{inner.Name}> cannot be in a <Switch>: a Switch holds nothing.");
+        }
+
+        Switch control = new(0, 0, Flag(element, "checked", layout))
+        {
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        layout.AddPlacedComponent(control);
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new SwitchElement(id, control));
+        }
+
+        return control;
+    }
+
+    private static ControlNode BuildSwatches(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "rows", "onChange");
+
+        int rows = Number(element, "rows", DefaultSwatchRows, layout);
+        if (rows < 1)
+        {
+            throw layout.Error($"rows=\"{rows}\": a Swatches has one row of colors at least.");
+        }
+
+        Swatches swatches = new(0, 0, layout.ContentWidth, rows)
+        {
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        ControlNode node = layout.AddComponent(swatches);
+        node.HorizontalAlignment = Alignment.Stretch;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new SwatchesElement(id, swatches));
+        }
+
         return node;
     }
 

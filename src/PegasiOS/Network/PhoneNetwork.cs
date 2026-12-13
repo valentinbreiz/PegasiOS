@@ -6,13 +6,16 @@ using System.Security.Authentication;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Network;
 using Cosmos.Network.Http;
+using PegasiOS.Settings;
 
 namespace PegasiOS.Network;
 
 /// <summary>
 /// The phone's network: the first network device the kernel found, which takes its address
 /// from a DHCP server the first time something needs it, and not before: a download, or an
-/// app that reads how the network is set.
+/// app that reads how the network is set. When the user set an address by hand, the device
+/// has it from the moment the setting is given (<see cref="UseAddress"/>), and no server is
+/// asked.
 /// <para>
 /// A download is an HTTP GET, through Cosmos.Network.Http. Over https:// the server proves
 /// itself with a certificate that leads to one of Mozilla's roots, which that library carries,
@@ -36,6 +39,9 @@ internal sealed class PhoneNetwork : INetwork
 
     /// <summary>Whether the phone asked a DHCP server for an address since it started.</summary>
     private bool _asked;
+
+    /// <summary>Whether the device has the address the user set by hand.</summary>
+    private bool _fixed;
 
     public DownloadResult Download(string url, int maxBytes, Action<int, int>? progress, out byte[] body)
     {
@@ -86,6 +92,70 @@ internal sealed class PhoneNetwork : INetwork
             Gateway = Text(config is null || config.DefaultGateway.IsZero ? null : config.DefaultGateway),
             DnsServer = Text(servers.Count == 0 ? null : servers[0])
         };
+    }
+
+    public void UseAddress(AddressSettings address)
+    {
+        if (NetworkManager.DeviceCount == 0)
+        {
+            // The setting is kept all the same: the phone has no device to give it to.
+            return;
+        }
+
+        if (address.Automatic)
+        {
+            if (_fixed)
+            {
+                // The address set by hand goes, and the next thing that needs the network asks
+                // a server for one.
+                NetworkStack.RemoveAllConfigIP();
+                ClearNameservers();
+                _fixed = false;
+                _asked = false;
+                Report("the address set by hand is removed: a DHCP server will give one");
+            }
+
+            return;
+        }
+
+        IPConfig.Enable(
+            NetworkManager.Primary,
+            ToAddress(address.Address),
+            ToAddress(address.SubnetMask),
+            address.Gateway.Length == 0 ? Address4.Zero : ToAddress(address.Gateway));
+
+        ClearNameservers();
+        if (address.DnsServer.Length > 0)
+        {
+            DnsConfig.Add(ToAddress(address.DnsServer));
+        }
+
+        _fixed = true;
+        Report($"{NetworkManager.Name}, address {address.Address} set by hand");
+    }
+
+    /// <summary>An address the setting holds, which <see cref="AddressSettings.IsValidManual"/> accepted.</summary>
+    private static Address4 ToAddress(string text)
+    {
+        AddressSettings.TryParse(text, out uint value);
+        return new Address4(value);
+    }
+
+    /// <summary>Forgets every DNS server: the ones a server's lease gave, or the one set by hand.</summary>
+    private static void ClearNameservers()
+    {
+        // A copy: removing one changes the list the configuration hands out.
+        IReadOnlyList<Address> servers = DnsConfig.Nameservers;
+        Address[] known = new Address[servers.Count];
+        for (int i = 0; i < known.Length; i++)
+        {
+            known[i] = servers[i];
+        }
+
+        for (int i = 0; i < known.Length; i++)
+        {
+            DnsConfig.Remove(known[i]);
+        }
     }
 
     /// <summary>An address as it is written, empty for none.</summary>

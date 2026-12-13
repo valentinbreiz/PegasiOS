@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with two, About and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with three, About, Settings and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -20,6 +20,7 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the phone's own apps are built as anyone's would be. See [Apps](#apps).
 - It has a Store: an app that lists the packages of an online repository, downloads one over https, and installs it on the phone's storage once the kernel has checked it. An installed app has a tile, and is there the next time the phone starts. See [Store](apps/Store/README.md).
+- It has settings: an app changes the accent color of every component, the tiles and the picture of Start, the time zone, the clock, and how the phone takes its network address, and the phone keeps them on its storage. See [Settings](apps/Settings/README.md).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [Cosmic Inw4ders](apps/CosmicInw4ders/README.md).
 - It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. The kernel never writes to a disk on its own: a blank disk stays blank until the Store or Files is told to set it up. See [The storage](docs/app-architecture.md#the-storage), and [Files](apps/Files/README.md), the app over it.
 - Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
@@ -64,22 +65,24 @@ The virtual machine has a network, behind QEMU's own NAT: the Store reaches the 
 
 ## The skin
 
-The phone's components (the buttons, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`button.normal`) and the UI kit draws them, stretching what has to stretch. The shell reads the skin when it starts and gives it to the kit's touch components (`ShellSkin.Load`). The skin is two files in the kit's format, under `src/PegasiOS/Resources/Themes/`:
+The phone's components (the buttons, the switches, the tiles, the cards and their rows, the lists, the bars of commands, the dialogs, the keyboard, the two bars) are not drawn in code. Each one asks the shell's skin for its frames by name (`button.normal`) and the UI kit draws them, stretching what has to stretch. The shell reads the skin when it starts and gives it to the kit's touch components (`ShellSkin.Load`). The skin is two files in the kit's format, and a mask of the shell's own, under `src/PegasiOS/Resources/Themes/`:
 
 | File | What it holds |
 |---|---|
-| `PegasiSheet.bmp` | every picture, on one sheet |
+| `PegasiSheet.bmp` | every picture, on one sheet, in the blue accent |
 | `Pegasi.skin.xml` | the frames: where each picture is on the sheet and how it stretches |
+| `PegasiAccent.png` | how much of each pixel of the sheet is the accent, and how much the color of a pressed button: the shell paints the sheet again with it when the phone has another accent |
 
-`scripts/make-skin.py` writes both, and the colors, the sizes and the shapes are in it. To change how a component looks, change the script, run `make skin`, build, and commit the script with the two files. The kernel build does not run the script.
+`scripts/make-skin.py` writes the three, and the colors, the sizes and the shapes are in it. To change how a component looks, change the script, run `make skin`, build, and commit the script with the three files. The kernel build does not run the script.
 
 The kit keeps its own skin for its desktop components. A frame a component asks for and the skin does not have stops the shell at boot, with a line on the serial log that names it.
 
 ## Apps
 
-The phone comes with About and the Store, and the Store installs the three others. Each has a page of its own:
+The phone comes with About, Settings and the Store, and the Store installs the three others. Each has a page of its own:
 
 - [About](apps/About/README.md): what the kernel found of the machine, and how the network is set
+- [Settings](apps/Settings/README.md): the accent color, Start, the time zone and the clock, and the network's address
 - [Store](apps/Store/README.md): installs the other apps from an online repository
 - [Cosmic Inw4ders](apps/CosmicInw4ders/README.md): a game for the WASM-4 console, as its author built it
 - [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory
@@ -92,7 +95,7 @@ An app is a package: a folder of three files, laid out as [Aura's packages](http
 | File | What it holds |
 |---|---|
 | `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
-| a layout (`TaskManager.xml`) | the app's screen: cards of rows, lists, buttons, labels, bars of commands, dialogs |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, switches, lists, buttons, labels, bars of commands, dialogs |
 | `main.wasm` | the app's code |
 | a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
@@ -103,7 +106,8 @@ The module reaches nothing but the functions it imports, and it can import only 
 | Interface | What it gives | Which apps |
 |---|---|---|
 | `app` | the elements of the app's own layout, its events, its timers and a line in the log | all |
-| `system` | the phone's up time, how its network is set, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
+| `system` | the phone's up time, the date and the time, how its network is set, and what the kernel found of the machine: its panel, its cores, its memory, its storage, its pointer | those whose manifest names it |
+| `settings` | the phone's settings: the accent, Start, the time zone, the clock, the network's address; reading them and changing them | those whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | those whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | those whose manifest names it |
 | `storage` | the folders and the files of the phone's volume: listing a folder, making one, renaming and deleting; setting up a blank disk | those whose manifest names it |
@@ -152,7 +156,7 @@ internal static class Program
 }
 ```
 
-`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Memory`, `Processes`, `Storage`, `Packages`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list and the ones that are marked, whether a bar or a dialog is shown. NetWasm writes the code under them from `pegasi.wit`.
+`apps/sdk` is what an app calls: `App` and `Element`, which every app has, and a class for each interface its manifest asks for (`Phone` for `system`, `Settings`, `Memory`, `Processes`, `Storage`, `Packages`; `wasm4` is `Element.RunFrames`). An element has what its kind has: a text to set and to read, the rows of a list and the ones that are marked, whether a switch is on, the colors of a grid, whether a bar or a dialog is shown. NetWasm writes the code under them from `pegasi.wit`.
 
 What it means for the code:
 
@@ -176,7 +180,9 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 | `Label` | `id`, `text`, `color` (`text` or `dim`), `wrap` (a long text goes on several lines), `fill` (it takes the height that is left) | |
 | `Button` | `id`, `text` | `onClick` |
 | `Card`, of `Row` elements | | |
-| `Row` | `id`, `label` (on the left), `text` (the value, on the right) | |
+| `Row` | `id`, `label` (on the left), `text` (the value, on the right); or a `Switch` in it, in the place of its text | `onClick`: the row lights up under the finger and shows an arrow |
+| `Switch`, in a `Row` | `id`, `checked` | `onChange` |
+| `Swatches`, a grid of colors the code gives, five a row | `id`, `rows` (how many rows of colors it has room for) | `onChange` |
 | `ListBox`, which a finger scrolls | `id`, `rows` (how many it has room for) or `fill` (it takes the height that is left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` |
 | `CommandBar`, of one to five `Command` elements | `id`, `hidden` (until the code shows it) | |
 | `Command`, a picture over a word | `id`, `icon`, `text` | `onClick` |
