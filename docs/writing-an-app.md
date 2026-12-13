@@ -194,6 +194,7 @@ src/PegasiOS/Resources/Apps/About: main.wasm 36676 bytes, About.xml main.wasm pa
 packages/CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
 packages/Files: main.wasm 111925 bytes, Files.xml main.wasm package.xml
 src/PegasiOS/Resources/Apps/Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
+packages/PanelPon4: main.wasm 37172 bytes, main.wasm package.xml panelpon4.wasm PanelPon4.xml
 src/PegasiOS/Resources/Apps/Settings: main.wasm 86594 bytes, main.wasm package.xml Settings.xml
 src/PegasiOS/Resources/Apps/Store: main.wasm 67085 bytes, main.wasm package.xml Store.xml
 packages/TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
@@ -444,7 +445,7 @@ App.On("back", () =>
 
 ## A game from another console
 
-An app can be a game console: the game is a cartridge for [WASM-4](https://wasm4.org), a WebAssembly module as its author built it, and the app's code is the console around it. `apps/CosmicInw4ders/` is one, in about 170 lines. What it takes:
+An app can be a game console: the game is a cartridge for [WASM-4](https://wasm4.org), a WebAssembly module as its author built it, and the app's code is the console around it. `apps/CosmicInw4ders/` is one, in about 170 lines, and `apps/PanelPon4/` another. What it takes:
 
 - The cartridge, a `.wasm` file in the app's folder. `make apps` validates it and puts it in the package.
 - A `Wasm4` in the layout, which names the cartridge: it is the console's screen, 160 by 160 pixels of the console, as large as the phone's screen has room for unless `scale` says otherwise. The system loads the cartridge when it builds the layout.
