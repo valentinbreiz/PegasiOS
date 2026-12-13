@@ -121,10 +121,11 @@ internal abstract class Screen : Container
     }
 
     /// <summary>Places the components added so far. A screen calls it once it has added them all.</summary>
-    protected void Arrange()
+    /// <param name="below">The height the components leave free at the screen's bottom: a keyboard's.</param>
+    protected void Arrange(int below = 0)
     {
         _stack.Measure();
-        _stack.Arrange(0, 0, Width, Height);
+        _stack.Arrange(0, 0, Width, Height - below);
         MarkDirty();
     }
 }

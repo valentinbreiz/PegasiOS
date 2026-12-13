@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with three, About, Settings and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with four, About, Settings, a text editor and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -23,7 +23,8 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - It has settings: an app changes the accent color of every component, the tiles and the picture of Start, the time zone, the clock, and how the phone takes its network address, and the phone keeps them on its storage. See [Settings](apps/Settings/README.md).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [Cosmic Inw4ders](apps/CosmicInw4ders/README.md).
 - It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. The kernel never writes to a disk on its own: a blank disk stays blank until the Store or Files is told to set it up. See [The storage](docs/app-architecture.md#the-storage), and [Files](apps/Files/README.md), the app over it.
-- Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
+- It edits texts: a tap on a text in Files opens it in the [Text Editor](apps/TextEditor/README.md), which the system picks because its manifest names the file's ending. The text scrolls under a finger, and a tap puts the caret and brings up the keyboard.
+- Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field or a text.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 Do not build it against an older Cosmos: the collector of the releases before 3.0.101 has a defect that can halt the kernel once a module is loaded. On 3.0.97, opening the game did, each time. [On Cosmos 3.0.101](docs/app-architecture.md#on-cosmos-30101) has what was measured.
@@ -79,10 +80,11 @@ The kit keeps its own skin for its desktop components. A frame a component asks 
 
 ## Apps
 
-The phone comes with About, Settings and the Store, and the Store installs the three others. Each has a page of its own:
+The phone comes with About, Settings, the Text Editor and the Store, and the Store installs the three others. Each has a page of its own:
 
 - [About](apps/About/README.md): what the kernel found of the machine, and how the network is set
 - [Settings](apps/Settings/README.md): the accent color, Start, the time zone and the clock, and the network's address
+- [Text Editor](apps/TextEditor/README.md): writes and changes the texts of the storage, and opens the one tapped in Files
 - [Store](apps/Store/README.md): installs the other apps from an online repository
 - [Cosmic Inw4ders](apps/CosmicInw4ders/README.md): a game for the WASM-4 console, as its author built it
 - [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory

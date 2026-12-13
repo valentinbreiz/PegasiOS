@@ -24,6 +24,9 @@ internal sealed class AppPackage
     /// <summary>The longest name a package has, in characters.</summary>
     public const int MaxNameLength = 64;
 
+    /// <summary>The longest ending of the names of the files a package opens, in characters.</summary>
+    private const int MaxEndingLength = 16;
+
     private const string ManifestFile = "package.xml";
     private const string DefaultMain = "main.wasm";
 
@@ -63,12 +66,18 @@ internal sealed class AppPackage
     public IReadOnlyList<string> Interfaces { get; }
 
     /// <summary>
+    /// What the names of the files the app opens end with, after their last dot, in lower case
+    /// ("txt"): the system shows the app with such a file when another app asks it to open one.
+    /// </summary>
+    public IReadOnlyList<string> Endings { get; }
+
+    /// <summary>
     /// Whether the app's code is read without a wait: false for a module the kernel has yet
     /// to validate, which takes seconds.
     /// </summary>
     public bool IsValidated => _files.IsValidated(Main);
 
-    private AppPackage(string origin, IPackageFiles files, NanoXMLNode root, List<string> interfaces)
+    private AppPackage(string origin, IPackageFiles files, NanoXMLNode root, List<string> interfaces, List<string> endings)
     {
         _files = files;
         Origin = origin;
@@ -80,6 +89,7 @@ internal sealed class AppPackage
         Description = root.GetAttribute("description")?.Value ?? string.Empty;
         Main = root.GetAttribute("main")?.Value ?? DefaultMain;
         Interfaces = interfaces;
+        Endings = endings;
     }
 
     /// <summary>
@@ -135,17 +145,29 @@ internal sealed class AppPackage
         }
 
         List<string> interfaces = [];
+        List<string> endings = [];
         foreach (NanoXMLNode child in root.SubNodes)
         {
-            if (child.Name != "Uses")
+            switch (child.Name)
             {
-                throw Error(origin, $"unknown element <{child.Name}>.");
-            }
+                case "Uses":
+                    interfaces.Add(child.GetAttribute("interface")?.Value ?? throw Error(origin, "<Uses> has no interface."));
+                    break;
+                case "Opens":
+                    string ending = child.GetAttribute("ending")?.Value ?? throw Error(origin, "<Opens> has no ending.");
+                    if (!IsEnding(ending))
+                    {
+                        throw Error(origin, $"ending=\"{ending}\": an ending is what a name ends with after its last dot, letters and digits, {MaxEndingLength} at most.");
+                    }
 
-            interfaces.Add(child.GetAttribute("interface")?.Value ?? throw Error(origin, "<Uses> has no interface."));
+                    endings.Add(ending.ToLowerInvariant());
+                    break;
+                default:
+                    throw Error(origin, $"unknown element <{child.Name}>.");
+            }
         }
 
-        AppPackage package = new(origin, files, root, interfaces);
+        AppPackage package = new(origin, files, root, interfaces, endings);
         if (!IsName(package.Name))
         {
             throw Error(origin, $"name=\"{package.Name}\": a package's name is letters and digits, {MaxNameLength} at most.");
@@ -184,11 +206,52 @@ internal sealed class AppPackage
         return false;
     }
 
+    /// <summary>Whether the app opens a file of that name: one whose name ends, after its last dot, as one of <see cref="Endings"/>.</summary>
+    public bool Opens(string fileName)
+    {
+        // A name that starts with its only dot has no ending: ".profile".
+        int dot = fileName.LastIndexOf('.');
+        if (dot <= 0 || dot == fileName.Length - 1)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> ending = fileName.AsSpan(dot + 1);
+        for (int i = 0; i < Endings.Count; i++)
+        {
+            if (ending.Equals(Endings[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The text of the app's layout file.</summary>
     /// <exception cref="FileNotFoundException">The package does not hold the file its manifest names.</exception>
     public string ReadLayout()
     {
         return Decode(_files.ReadBytes(Layout));
+    }
+
+    /// <summary>Whether a text is an ending a manifest can name: ASCII letters and digits, one at least and <see cref="MaxEndingLength"/> at most.</summary>
+    private static bool IsEnding(string ending)
+    {
+        if (ending.Length == 0 || ending.Length > MaxEndingLength)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < ending.Length; i++)
+        {
+            if (!char.IsAsciiLetterOrDigit(ending[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The text of a file stored as UTF-8, without the byte order mark an editor may have put at its start.</summary>

@@ -146,7 +146,10 @@ internal static class Program
         ShowStorage();
     }
 
-    /// <summary>A tap on a row: it opens a folder, or tells of a file.</summary>
+    /// <summary>
+    /// A tap on a row: it opens a folder, or has the system open a file in the app that opens
+    /// its kind, and tells of a file no app opens.
+    /// </summary>
     private static void OnOpen()
     {
         int index = TakeTappedRow();
@@ -159,6 +162,21 @@ internal static class Program
         if (entry.IsFolder)
         {
             Open(Join(s_path, entry.Name));
+            return;
+        }
+
+        string path = Join(s_path, entry.Name);
+        FileResult opened = Storage.Open(path);
+        App.Log($"open {path}: {Outcome(opened)}");
+        if (opened == FileResult.Done)
+        {
+            return;
+        }
+
+        if (opened == FileResult.NotFound)
+        {
+            // Gone since the folder was read.
+            Reload();
             return;
         }
 
@@ -713,6 +731,8 @@ internal static class Program
                 return "bad path";
             case FileResult.NotReady:
                 return "not ready";
+            case FileResult.NoApp:
+                return "no app";
             default:
                 return "failed";
         }

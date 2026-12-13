@@ -2,7 +2,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.Unicode;
 using PegasiOS.Apps.Abi;
+using PegasiOS.Packages;
 using PegasiOS.Storage;
 using PegasiOS.Wasm;
 
@@ -19,9 +22,16 @@ namespace PegasiOS.Apps.Interfaces;
 /// one call.
 /// </para>
 /// <para>
+/// A text file is read and written as a text, not as bytes: the kernel checks that a file is
+/// UTF-8 before an app has its text. The text goes into the app's memory (read-text,
+/// write-text), or straight into a TextArea of its layout and back (load-text, save-text):
+/// 64 KiB of text are some 7.5 million of the app's instructions each way, and nothing when
+/// the app never holds the text.
+/// </para>
+/// <para>
 /// What goes wrong on a volume (a folder that is gone, a name that is taken) is the answer of
 /// a request, not a mistake of the app: the app goes on. A text outside the app's memory
-/// stops it, as for any interface.
+/// stops it, as for any interface, and so does an element that is no TextArea.
 /// </para>
 /// </summary>
 internal static class StorageInterface
@@ -31,8 +41,16 @@ internal static class StorageInterface
     /// <summary>The most entries of a folder an app is given at a time.</summary>
     public const int MaxEntries = 1024;
 
+    /// <summary>The largest text an app reads from a file or writes to one, in bytes of UTF-8: 64 KiB.</summary>
+    public const int MaxTextBytes = 64 * 1024;
+
     /// <summary>How many cases "folder-order" has.</summary>
     private const int FolderOrders = 2;
+
+    // A text file as the world's record lays it: result, then the text (an address and a length).
+    private const int TextFileSize = 12;
+    private const int TextFileResultOffset = 0;
+    private const int TextFileTextOffset = 4;
 
     // An entry as the world's record lays it in the app's memory: name (an address and a
     // length), folder, size. The size is 64 bits, which the record is aligned on.
@@ -49,8 +67,13 @@ internal static class StorageInterface
     private const int ListingTotalOffset = 12;
 
     /// <param name="store">The phone's storage.</param>
+    /// <param name="packages">The phone's packages, for the app that opens a file.</param>
     /// <param name="writer">Writes what a function returns into the app's memory.</param>
-    public static WasmImports Create(IFileStore store, AppWriter writer)
+    /// <param name="element">
+    /// The element the app has that number for, from the function the app called: it throws a
+    /// <see cref="WasmException"/> for a number the app was never given.
+    /// </param>
+    public static WasmImports Create(IFileStore store, IPackageManager packages, AppWriter writer, Func<int, string, AppElement> element)
     {
         WasmImports imports = new(AppAbi.Interface(Name));
 
@@ -79,7 +102,177 @@ internal static class StorageInterface
             store,
             AppReader.Read(memory, arguments[0], arguments[1], "storage.rename"),
             AppReader.Read(memory, arguments[2], arguments[3], "storage.rename")));
+
+        // read-text(path, length, result): the text file is written at "result".
+        imports.AddAction("read-text", 3, (memory, arguments) => ReadText(
+            store,
+            writer,
+            AppReader.Read(memory, arguments[0], arguments[1], "storage.read-text"),
+            arguments[2]));
+
+        // write-text(path, length, text, length, replace): a result.
+        imports.AddFunction("write-text", 5, (memory, arguments) => (int)WriteText(store, memory, arguments));
+
+        // load-text(path, length, element): a result. "element" is a TextArea.
+        imports.AddFunction("load-text", 3, (memory, arguments) => (int)LoadText(
+            store,
+            AppReader.Read(memory, arguments[0], arguments[1], "storage.load-text"),
+            TextArea(element, arguments[2], "storage.load-text")));
+
+        // save-text(path, length, element, replace): a result.
+        imports.AddFunction("save-text", 4, (memory, arguments) => (int)SaveText(
+            store,
+            AppReader.Read(memory, arguments[0], arguments[1], "storage.save-text"),
+            TextArea(element, arguments[2], "storage.save-text"),
+            arguments[3] != 0));
+
+        // open(path, length): a result.
+        imports.AddFunction("open", 2, (memory, arguments) =>
+            (int)Open(store, packages, AppReader.Read(memory, arguments[0], arguments[1], "storage.open")));
         return imports;
+    }
+
+    /// <summary>read-text(path, length, result): what a text file holds, written in the app's memory.</summary>
+    private static int ReadText(IFileStore store, AppWriter writer, string path, int result)
+    {
+        const string Function = "storage.read-text";
+
+        writer.Require(result, TextFileSize, Function);
+        FileResult outcome = ReadTextFile(store, path, out string text);
+
+        // The text first: the app's allocator runs for it, and is code.
+        writer.WriteText(result + TextFileTextOffset, text, Function);
+        writer.WriteByte(result + TextFileResultOffset, (byte)outcome, Function);
+        return 0;
+    }
+
+    /// <summary>Puts what a text file holds in a text area, as read-text reads it. The area is as it was when the file is not read.</summary>
+    private static FileResult LoadText(IFileStore store, string path, AppElement area)
+    {
+        FileResult outcome = ReadTextFile(store, path, out string text);
+        if (outcome == FileResult.Done)
+        {
+            area.FileText = text;
+        }
+
+        return outcome;
+    }
+
+    /// <summary>Writes what a text area holds to a file, as write-text writes a text, with the ends of lines the area's file had.</summary>
+    private static FileResult SaveText(IFileStore store, string path, AppElement area, bool replace)
+    {
+        string text = area.FileText;
+        FileResult allowed = CanWrite(store, path, Encoding.UTF8.GetByteCount(text), replace);
+        return allowed == FileResult.Done ? store.WriteFile(path, Encoding.UTF8.GetBytes(text)) : allowed;
+    }
+
+    /// <summary>
+    /// What a text file holds: the file is read whole, and is a text when its bytes are UTF-8
+    /// with no zero among them. The byte order mark an editor may have put at its start is not
+    /// part of the text.
+    /// </summary>
+    /// <param name="text">The text, empty unless the result is done.</param>
+    private static FileResult ReadTextFile(IFileStore store, string path, out string text)
+    {
+        text = string.Empty;
+        if (!FilePath.IsValid(path) || path == FilePath.Root)
+        {
+            return FileResult.BadPath;
+        }
+
+        FileResult outcome = store.ReadFile(path, MaxTextBytes, out byte[] bytes);
+        if (outcome != FileResult.Done)
+        {
+            return outcome;
+        }
+
+        ReadOnlySpan<byte> content = bytes;
+        if (content.StartsWith(Encoding.UTF8.Preamble))
+        {
+            content = content[Encoding.UTF8.Preamble.Length..];
+        }
+
+        if (!Utf8.IsValid(content) || content.Contains((byte)0))
+        {
+            return FileResult.NotText;
+        }
+
+        text = Encoding.UTF8.GetString(content);
+        return FileResult.Done;
+    }
+
+    /// <summary>Whether a text of that length may be written at the path: done, or why not.</summary>
+    /// <param name="length">The text's length, in bytes of UTF-8.</param>
+    /// <param name="replace">Whether the text takes the place of a file that has the path.</param>
+    private static FileResult CanWrite(IFileStore store, string path, int length, bool replace)
+    {
+        if (!FilePath.IsValid(path) || path == FilePath.Root)
+        {
+            return FileResult.BadPath;
+        }
+
+        if (length > MaxTextBytes)
+        {
+            return FileResult.TooLarge;
+        }
+
+        return !replace && store.TryStat(path, out _) ? FileResult.AlreadyExists : FileResult.Done;
+    }
+
+    /// <summary>The element the app has that number for, which must be a TextArea.</summary>
+    /// <exception cref="WasmException">The app has no element of that number, or it is no TextArea.</exception>
+    private static AppElement TextArea(Func<int, string, AppElement> element, int number, string function)
+    {
+        AppElement area = element(number, function);
+        if (area.Kind != "TextArea")
+        {
+            throw new WasmException($"{function}: the {area.Kind} '{area.Id}' is no TextArea.");
+        }
+
+        return area;
+    }
+
+    /// <summary>
+    /// write-text(path, length, text, length, replace): writes a text to a file, in UTF-8, in
+    /// place of the file that has the path when the app says so. A text too large for a file
+    /// is an answer, told before a byte of it is read.
+    /// </summary>
+    private static FileResult WriteText(IFileStore store, ReadOnlySpan<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        const string Function = "storage.write-text";
+
+        string path = AppReader.Read(memory, arguments[0], arguments[1], Function);
+        AppReader.Check(memory, arguments[2], arguments[3], Function);
+        FileResult allowed = CanWrite(store, path, arguments[3], arguments[4] != 0);
+        if (allowed != FileResult.Done)
+        {
+            return allowed;
+        }
+
+        string text = AppReader.Read(memory, arguments[2], arguments[3], Function, MaxTextBytes);
+        return store.WriteFile(path, Encoding.UTF8.GetBytes(text));
+    }
+
+    /// <summary>Has the app that opens a file shown with it, once the app that asked has returned.</summary>
+    private static FileResult Open(IFileStore store, IPackageManager packages, string path)
+    {
+        if (!FilePath.IsValid(path) || path == FilePath.Root)
+        {
+            return FileResult.BadPath;
+        }
+
+        if (store.State != StorageState.Ready)
+        {
+            return FileResult.NotReady;
+        }
+
+        if (!store.TryStat(path, out FileEntry? entry))
+        {
+            return FileResult.NotFound;
+        }
+
+        // A folder is no file an app opens.
+        return !entry.IsFolder && packages.OpenFile(path) ? FileResult.Done : FileResult.NoApp;
     }
 
     private static int ReadFolder(IFileStore store, AppWriter writer, string path, FolderPart part, int result)

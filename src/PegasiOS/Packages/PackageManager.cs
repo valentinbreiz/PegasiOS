@@ -59,6 +59,9 @@ internal sealed class PackageManager : IPackageManager
     /// <summary>The package whose app was asked for, until the shell takes it.</summary>
     private string? _openRequest;
 
+    /// <summary>The file the app asked for opens, null when it was asked for without one.</summary>
+    private string? _openFile;
+
     /// <summary>Grows each time the packages the phone has change: the shell then makes its tiles again.</summary>
     public int Revision { get; private set; }
 
@@ -92,12 +95,15 @@ internal sealed class PackageManager : IPackageManager
         return packages;
     }
 
-    /// <summary>The package whose app was asked for since the last call, null for none.</summary>
-    public AppPackage? TakeOpenRequest()
+    /// <summary>The app asked for since the last call, with the file it opens, null for none.</summary>
+    public OpenRequest? TakeOpenRequest()
     {
         string? name = _openRequest;
+        string? file = _openFile;
         _openRequest = null;
-        return name is null ? null : Find(name);
+        _openFile = null;
+        AppPackage? package = name is null ? null : Find(name);
+        return package is null ? null : new OpenRequest(package, file);
     }
 
     public PackageResult Refresh()
@@ -259,7 +265,24 @@ internal sealed class PackageManager : IPackageManager
         }
 
         _openRequest = package.Name;
+        _openFile = null;
         return PackageResult.Done;
+    }
+
+    public bool OpenFile(string path)
+    {
+        string name = FilePath.Name(path);
+        foreach (AppPackage package in GetPackages())
+        {
+            if (package.Opens(name))
+            {
+                _openRequest = package.Name;
+                _openFile = path;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

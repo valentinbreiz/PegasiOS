@@ -1,6 +1,6 @@
 # About
 
-About shows what the kernel found of the machine it runs on, how the phone's network is set, and who the wallpaper is credited to. It is one of the three apps the phone comes with, behind the About tile, and the shortest to read: 53 lines of C# that make a module of 37 KB.
+About shows what the kernel found of the machine it runs on, how the phone's network is set, and who the wallpaper is credited to. It is one of the four apps the phone comes with, behind the About tile, and the shortest to read: 53 lines of C# that make a module of 37 KB.
 
 <p align="center">
   <img src="../../docs/images/about-app.png" alt="About running in PegasiOS" width="320"><br>

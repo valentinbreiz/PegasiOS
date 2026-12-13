@@ -31,8 +31,13 @@ namespace PegasiOS.Shell.Screens;
 /// </para>
 /// <para>
 /// While a dialog of the app's layout is open, the screen shows a layer with it and nothing
-/// else takes the finger. Back leaves the dialog first, then is the app's when its layout
-/// names an event for it, and leaves the screen otherwise.
+/// else takes the finger. Back leaves the dialog first, then hides the keyboard, then is the
+/// app's when its layout names an event for it, and leaves the screen otherwise.
+/// </para>
+/// <para>
+/// While a text area of the layout edits, the keyboard is at the screen's bottom, on the
+/// navigation bar, as a dialog's is: the layout is placed above it, its CommandBar with it,
+/// and the text area is shorter.
 /// </para>
 /// </summary>
 internal sealed class AppScreen : Screen
@@ -54,6 +59,9 @@ internal sealed class AppScreen : Screen
     /// <summary>What shows the layout's dialogs over the screen, null for a layout that has none.</summary>
     private DialogLayer? _dialogs;
 
+    /// <summary>The keyboard the text areas of the layout type with, null for a layout that has none.</summary>
+    private TouchKeyboard? _keyboard;
+
     /// <summary>
     /// True once the screen tried to load its app, until the app is unloaded: a failed load is
     /// not tried again on every pass.
@@ -65,6 +73,9 @@ internal sealed class AppScreen : Screen
 
     /// <summary>The screen says that the app is opening: its code is read in the next pass.</summary>
     private bool _opening;
+
+    /// <summary>The file the system gives the app to open once it is loaded, null for none.</summary>
+    private string? _fileToOpen;
 
     /// <summary>The package the app is of.</summary>
     public AppPackage Package { get; }
@@ -82,6 +93,17 @@ internal sealed class AppScreen : Screen
         Dispose();
     }
 
+    /// <summary>
+    /// Gives the app a file to open, at once when it is loaded and once it is otherwise: the
+    /// screen is the one shown by then.
+    /// </summary>
+    /// <param name="path">The file's path on the phone's volume.</param>
+    public void OpenFile(string path)
+    {
+        _fileToOpen = path;
+        GiveFile();
+    }
+
     /// <summary>An app that stopped, or could not be loaded, is tried again when its screen is opened again.</summary>
     public override void Shown()
     {
@@ -91,9 +113,16 @@ internal sealed class AppScreen : Screen
             return;
         }
 
-        // The shell showed every component the screen holds: what was hidden is hidden again.
-        _layout?.HideHidden();
+        // The shell showed every component the screen holds: what was hidden is hidden again,
+        // and the keyboard is there only while a text area edits.
+        AppLayout? layout = _layout;
+        layout?.HideHidden();
         _dialogs?.Arrange();
+        if (layout is not null && _keyboard is not null)
+        {
+            _keyboard.Visible = layout.IsEditing;
+            Place(layout);
+        }
     }
 
     /// <summary>
@@ -149,8 +178,9 @@ internal sealed class AppScreen : Screen
     }
 
     /// <summary>
-    /// Back leaves the dialog that is open. With none, it runs the app's code when the layout
-    /// names an event for it and the app answers it: the app then leaves its screen itself.
+    /// Back leaves the dialog that is open, then hides the keyboard of a text area. With
+    /// neither, it runs the app's code when the layout names an event for it and the app
+    /// answers it: the app then leaves its screen itself.
     /// </summary>
     public override bool TakesBack()
     {
@@ -166,6 +196,11 @@ internal sealed class AppScreen : Screen
         {
             open.Cancel();
             Settle();
+            return true;
+        }
+
+        if (layout.StopEditing())
+        {
             return true;
         }
 
@@ -244,7 +279,9 @@ internal sealed class AppScreen : Screen
                 retitled = true;
             }
 
-            if (retitled || layout.ChangedSincePlaced())
+            // A tap on a text area, or Back, shows or hides the keyboard.
+            bool keyboard = ShowKeyboard(layout);
+            if (keyboard || retitled || layout.ChangedSincePlaced())
             {
                 Place(layout);
             }
@@ -256,6 +293,28 @@ internal sealed class AppScreen : Screen
                 Shell.Leave(this);
             }
         }
+    }
+
+    /// <summary>Gives the app the file it has to open, once it is loaded and started. Nothing for none.</summary>
+    private void GiveFile()
+    {
+        string? path = _fileToOpen;
+        WasmApp? app = _app;
+        AppLayout? layout = _layout;
+        if (path is null || app is null || layout is null)
+        {
+            return;
+        }
+
+        _fileToOpen = null;
+        Log.WriteString("[PegasiOS] app ");
+        Log.WriteString(Package.Name);
+        Log.WriteString(": opens ");
+        Log.WriteString(path);
+        Log.WriteString("\n");
+
+        app.Open(path, layout.OpenEvent);
+        Settle();
     }
 
     /// <summary>Puts the layer over the screen with the dialog the layout has open, or takes it off.</summary>
@@ -271,12 +330,36 @@ internal sealed class AppScreen : Screen
         dialogs.Hide();
         if (wanted is not null)
         {
+            // A dialog brings its own keyboard: a text area that edits stops first, and the
+            // screen's keyboard goes.
+            layout.StopEditing();
+            if (ShowKeyboard(layout))
+            {
+                Place(layout);
+            }
+
             // The screen as it is now, without the layer, for the layer to dim.
             base.Draw();
             dialogs.Show(wanted, GetBuffer());
         }
 
         MarkDirty();
+    }
+
+    /// <summary>Shows the keyboard while a text area of the layout edits, and hides it otherwise.</summary>
+    /// <returns>True when it was shown or hidden: the layout is to be placed again.</returns>
+    private bool ShowKeyboard(AppLayout layout)
+    {
+        TouchKeyboard? keyboard = _keyboard;
+        bool wanted = layout.IsEditing;
+        if (keyboard is null || keyboard.Visible == wanted)
+        {
+            return false;
+        }
+
+        keyboard.Visible = wanted;
+        MarkDirty();
+        return true;
     }
 
     private void Load()
@@ -304,8 +387,18 @@ internal sealed class AppScreen : Screen
             WasmApp app = new(_engine, module, layout, Package.Interfaces, Shell.Services, WriteLine);
             milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
-            // The app is whole: its layout goes on the screen, and its dialogs over it.
+            // The app is whole: its layout goes on the screen, and its dialogs over it. The
+            // keyboard of its text areas, at the bottom, is updated before them: a key tapped
+            // reaches the text in the same pass.
             _title = AddTitle(layout.ShownTitle);
+            if (layout.HasTextArea)
+            {
+                _keyboard = new TouchKeyboard(0, Height - TouchKeyboard.BoardHeight, Width);
+                _keyboard.Visible = false;
+                AddChild(_keyboard);
+                layout.UseKeyboard(_keyboard);
+            }
+
             foreach (Component component in layout.Components)
             {
                 AddChild(component);
@@ -354,6 +447,7 @@ internal sealed class AppScreen : Screen
 
             // What the app's start showed, hid or opened is in place for the first picture.
             Settle();
+            GiveFile();
         }
         catch (Exception ex)
         {
@@ -427,6 +521,8 @@ internal sealed class AppScreen : Screen
         _app = null;
         _ending = false;
         _dialogs?.Hide();
+        _layout?.StopEditing();
+        _keyboard?.Visible = false;
         EndProcess();
 
         Log.WriteString("[PegasiOS] app ");
@@ -448,6 +544,7 @@ internal sealed class AppScreen : Screen
         _layout = null;
         _title = null;
         _dialogs = null;
+        _keyboard = null;
         _loaded = false;
         _ending = false;
         _opening = false;
@@ -464,9 +561,10 @@ internal sealed class AppScreen : Screen
         }
     }
 
+    /// <summary>Places the layout, above the keyboard while it is shown.</summary>
     private void Place(AppLayout layout)
     {
-        Arrange();
+        Arrange(_keyboard is { Visible: true } ? TouchKeyboard.BoardHeight : 0);
         layout.MarkPlaced();
     }
 

@@ -28,6 +28,9 @@ internal sealed class AppLayout : IAppView
     /// <summary>The components the app's code hid, which stay hidden when the screen comes back.</summary>
     private readonly List<Component> _hidden = [];
 
+    /// <summary>The text areas of the layout: the screen shows its keyboard while one edits.</summary>
+    private readonly List<TextArea> _textAreas = [];
+
     /// <summary>The pages of the layout, in the file's order. None for a screen whose elements are always shown.</summary>
     private readonly List<LayoutPage> _pages = [];
 
@@ -68,6 +71,12 @@ internal sealed class AppLayout : IAppView
     /// file names none.
     /// </summary>
     public string? BackEvent { get; internal set; }
+
+    /// <summary>
+    /// The event the system raises when it gives the app a file to open (onOpen="open"), null
+    /// when the file names none.
+    /// </summary>
+    public string? OpenEvent { get; internal set; }
 
     /// <summary>The app's code asked to leave its screen. The screen clears it once it has.</summary>
     public bool LeaveRequested { get; set; }
@@ -197,6 +206,53 @@ internal sealed class AppLayout : IAppView
         }
     }
 
+    /// <summary>Whether the layout has a text area: its screen then has a keyboard for it.</summary>
+    public bool HasTextArea => _textAreas.Count > 0;
+
+    /// <summary>Whether a text area that is shown takes the keys: the screen shows its keyboard while one does.</summary>
+    public bool IsEditing
+    {
+        get
+        {
+            for (int i = 0; i < _textAreas.Count; i++)
+            {
+                if (_textAreas[i].IsEditing && _textAreas[i].Visible)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Gives the text areas the screen's keyboard, whose Shift they turn on at the start of a line.</summary>
+    public void UseKeyboard(TouchKeyboard keyboard)
+    {
+        for (int i = 0; i < _textAreas.Count; i++)
+        {
+            _textAreas[i].Keyboard = keyboard;
+        }
+    }
+
+    /// <summary>Has every text area that takes the keys stop: the screen then hides its keyboard.</summary>
+    /// <returns>True when one did.</returns>
+    public bool StopEditing()
+    {
+        bool stopped = false;
+        for (int i = 0; i < _textAreas.Count; i++)
+        {
+            TextArea area = _textAreas[i];
+            if (area.IsEditing && area.Visible)
+            {
+                area.IsEditing = false;
+                stopped = true;
+            }
+        }
+
+        return stopped;
+    }
+
     /// <summary>Remembers the sizes the components were placed with.</summary>
     public void MarkPlaced()
     {
@@ -270,6 +326,12 @@ internal sealed class AppLayout : IAppView
     internal void ClosePage()
     {
         _building = null;
+    }
+
+    /// <summary>Takes a text area the loader created, once it is a component of the layout.</summary>
+    internal void AddTextArea(TextArea area)
+    {
+        _textAreas.Add(area);
     }
 
     /// <summary>Takes a component the loader created and something else places: the row of a card.</summary>

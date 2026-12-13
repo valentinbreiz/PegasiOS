@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with three, About, Settings and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with four, About, Settings, the Text Editor and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -93,7 +93,7 @@ Validation is what makes a module safe to run: it proves, before any of its code
 
 ## Opening an app
 
-When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About, the Store and Settings) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
+When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About, the Store, Settings and the Text Editor) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
@@ -191,7 +191,7 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | `settings` | the phone's settings: the accents it has, the accent, the tiles and the picture of Start, the time zone, the clock, and an address from a DHCP server or one set by hand; changing each | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
-| `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
+| `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; reading and writing a text file, in the app's memory or in a TextArea; opening a file in the app that opens its kind; setting up a blank disk | an app whose manifest names it |
 | `packages` | the apps the online repository offers and the ones the phone has; installing one from the repository, removing one, opening one | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
 
@@ -232,7 +232,9 @@ A `Dialog` of a layout has no place among the screen's elements. The app's code 
 
 The keyboard on the screen types as a keyboard on the dock does. A tap on a key queues a key where the UI kit keeps the keys of the kernel's keyboards, and the field reads it there, so a field does not know which keyboard typed.
 
-Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it. An app whose code stopped takes it no more: Back leaves its screen.
+A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again.
+
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen.
 
 ## Within bounds
 
@@ -270,7 +272,7 @@ The `processes` interface reads that table and does two things to a process: end
 
 ## The storage
 
-The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files is the app of the phone that does.
+The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files and the Text Editor are the apps of the phone that do.
 
 ### What the kernel does with a disk
 
@@ -305,8 +307,11 @@ A folder that is gone, a name that is taken, a name the volume does not keep: on
 | `bad-path` | the text is no path, names the root where a root cannot be, or ends with a name the volume does not keep |
 | `not-ready` | the storage is not in the state the function needs |
 | `failed` | the volume or the disk refused. The log says why when the kernel knows |
+| `too-large` | a file, or a text to write, is larger than 64 KiB |
+| `not-text` | a file holds something else than a text in UTF-8 |
+| `no-app` | no app of the phone opens a file whose name ends that way, or the path is a folder's |
 
-What stops an app here is what stops it with any interface: a text outside its memory or longer than 4096 bytes, or an answer it gave no room for.
+What stops an app here is what stops it with any interface: a text outside its memory or longer than 4096 bytes (64 KiB for `write-text`), an answer it gave no room for, or an element that is no `TextArea` where one is asked for.
 
 ### A folder's listing
 
@@ -322,9 +327,24 @@ The kernel reads the folder whole and sorts it before it writes a byte in the ap
 
 `delete` removes a file, or a folder with all it holds, the deepest first. When it answers `failed` for a folder, a part of what the folder held may be gone. Files says what will be deleted in a dialog and waits for its answer: as for `set-up`, that care is the app's.
 
+### Texts
+
+A file is read and written as a text, not as bytes. `read-text` checks that a file's bytes are UTF-8 with no zero among them, and answers `not-text` when they are not: an app never has to tell a text from a picture. A byte order mark at the start of a file is not part of its text. `write-text` writes a text in UTF-8, in place of the file of that path when the app says so, and answers `already-exists` otherwise. A text is 64 KiB at most each way, and the kernel tells `too-large` before it reads a byte of a text that is longer.
+
+A text that goes into the app's memory costs the app's code: NetWasm turns UTF-8 into the UTF-16 of a C# string and back one character at a time, some 115 instructions a character. Counted on Linux with the kernel's own files, a text of 64 KiB opened in a text area through the app (`read-text`, then `set-text`) took 15.1 million instructions of the 20 million a call may run, and saved (`text`, then `write-text`) 15.0 million; with the ends of lines of a Windows file turned to line feeds and back, 16.8 and 18.6 million. A call of 20 million instructions is 2.3 s in the virtual machine.
+
+So `load-text` and `save-text` move the text between a file and a `TextArea` of the app's layout without it passing through the app: the app names the file and the element. The same text then costs the app 11,000 to 18,000 instructions a call. The text area keeps the ends of the file's lines: a file whose lines end with a carriage return and a line feed shows line feeds alone, and `save-text` writes a carriage return before each again. An app that sets the area's text itself (`set-text`) has line feeds.
+
+### Opening a file in another app
+
+A manifest can name the endings of the files its app opens, `<Opens ending="txt" />`: letters and digits after the last dot of a name, 16 at most. `open` asks the system to show the app that opens a file, with that file. The system takes the first package whose manifest names the file's ending, whatever its case, the ones the phone comes with first, then the installed ones in the order they were read. It shows that app once the action that asked has returned, and has it read the path (`app.opened-file`) in the event its `Screen` names for it (`onOpen`). A name that starts with its only dot, as `.profile`, has no ending.
+
+The choice is the system's and not the asking app's: Files asks for a file to be opened, and does not know which app will. Any app with the `storage` interface can ask, and any app can name endings. `open` answers `no-app` when no app opens the file, and Files then tells of the file in a dialog. The app that opens a file is loaded once and stays loaded, as any app: a second file reaches it where it was.
+
 ### What it leaves out
 
-- What a file holds. No function reads or writes one, copies it or moves it to another folder.
+- Bytes. A file is read and written whole, as a text of 64 KiB at most: no function reads a picture, copies a file or moves one to another folder.
+- A choice of the app a file opens in. The first package that names the ending takes the file.
 - Dates. Cosmos's driver stamps none on what it makes, and the interface gives none.
 - The room left on the volume. The driver counts the free clusters each time it is asked, which takes 1.3 to 2.1 s on the 32 GB volume.
 - The case of some names. A name another system wrote in lower case in a short entry, as `note.txt`, is listed in capitals: the driver does not read the two bits that say so. A longer name, or one in mixed case, is listed as it was written.
@@ -570,7 +590,7 @@ It booted to its home screen in 7.4 to 7.7 s, three boots, where it took 7.3 to 
 The kernel with the Store:
 
 - The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 to 11. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
-- The sequence of an app and seven packages made to fail ran once, through 31 collections.
+- The sequence of an app and seven packages made to fail ran once, through 30 collections.
 
 The kernel steers clear of a second defect, which the collector's fix does not touch and 3.0.101 still has. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. On 3.0.101 the kernel as it is now does too, three boots of three: two returned to address 0 and one to an address of the stack, and the same boot ran three times of three without the call. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
 
@@ -579,8 +599,8 @@ The kernel steers clear of a second defect, which the collector's fix does not t
 - Packages are not signed, and a package has no picture: every app's row in the Store has the same one, and its tile a letter.
 - The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem.
 - An app that is not on the screen does no work.
-- The system has no interface that gives an app the network: the system downloads packages, tells how the network is set and takes an address set by hand, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
+- The system has no interface that gives an app the network: the system downloads packages, tells how the network is set and takes an address set by hand, and nothing else. `storage` stops at folders and texts: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
-- The keyboard on the screen types in a dialog's field only.
+- The keyboard on the screen types in a dialog's field and in a `TextArea` only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.
 - Only the module's own memory is limited. What the kernel holds for an app (its components, its module once decoded) is not counted.

@@ -26,5 +26,14 @@ internal enum FileResult
     NotReady,
 
     /// <summary>The volume or the disk refused. The kernel's log says why when it knows.</summary>
-    Failed
+    Failed,
+
+    /// <summary>The file, or the text to write, is larger than the request takes.</summary>
+    TooLarge,
+
+    /// <summary>The file holds something else than a text in UTF-8.</summary>
+    NotText,
+
+    /// <summary>No app of the phone opens a file whose name ends that way.</summary>
+    NoApp
 }

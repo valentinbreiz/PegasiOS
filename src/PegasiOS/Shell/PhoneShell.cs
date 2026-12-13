@@ -258,11 +258,15 @@ internal sealed class PhoneShell
 
         // What the app's code did to the phone's packages while it ran, once it has returned.
         SyncApps();
-        AppPackage? asked = _packages.TakeOpenRequest();
-        AppScreen? opened = asked is null ? null : ScreenOf(asked);
+        OpenRequest? asked = _packages.TakeOpenRequest();
+        AppScreen? opened = asked is null ? null : ScreenOf(asked.Package);
         if (opened is not null)
         {
             Open(opened);
+            if (asked?.File is string file)
+            {
+                opened.OpenFile(file);
+            }
         }
 
         // Not a short-circuit: each call marks its container.

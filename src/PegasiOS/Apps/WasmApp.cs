@@ -119,6 +119,21 @@ internal sealed class WasmApp
         Call(AppAbi.Run, action);
     }
 
+    /// <summary>
+    /// The system gives the app a file to open: the app reads its path with "opened-file", and
+    /// the action it asked for the layout's event of it runs.
+    /// </summary>
+    /// <param name="path">The file's path on the phone's volume.</param>
+    /// <param name="openEvent">The event the layout names for it (onOpen), null for none: the app then only has the path.</param>
+    public void Open(string path, string? openEvent)
+    {
+        _interface.OpenedFile = path;
+        if (openEvent is not null && HasAction(openEvent))
+        {
+            Raise(openEvent);
+        }
+    }
+
     /// <summary>Whether the app asked for an action when the layout raises that event.</summary>
     public bool HasAction(string name)
     {

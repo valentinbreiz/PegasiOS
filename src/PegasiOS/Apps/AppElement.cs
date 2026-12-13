@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System.Collections.Generic;
+using PegasiOS.Apps.Abi;
 using PegasiOS.Wasm4;
 
 namespace PegasiOS.Apps;
@@ -41,6 +42,23 @@ internal abstract class AppElement
         set => throw Missing("checked state");
     }
 
+    /// <summary>
+    /// The longest text <see cref="SetText"/> takes, in bytes of UTF-8: what a screen has a use
+    /// for, and more for an element that holds a file's text.
+    /// </summary>
+    public virtual int MaxTextBytes => AppReader.MaxLength;
+
+    /// <summary>
+    /// The text of a text area as a file holds it, which the storage reads and writes without
+    /// the text passing through the app: the area keeps the ends of the file's lines for when
+    /// the text is written again (<see cref="LineEnds"/>). Setting it raises no event.
+    /// </summary>
+    public virtual string FileText
+    {
+        get => throw Missing("text of a file");
+        set => throw Missing("text of a file");
+    }
+
     protected AppElement(string id, string kind)
     {
         Id = id;
@@ -48,8 +66,9 @@ internal abstract class AppElement
     }
 
     /// <summary>
-    /// Sets what a label, a button or a command says, the right side of a row, what a field
-    /// holds, what a dialog says under its title, or what a list says while it has no row.
+    /// Sets what a label, a button or a command says, the right side of a row, what a field or
+    /// a text area holds, what a dialog says under its title, or what a list says while it has
+    /// no row.
     /// </summary>
     public virtual void SetText(string text)
     {
