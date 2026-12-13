@@ -214,15 +214,15 @@ internal static class LayoutLoader
         CheckAttributes(element, layout, "id", "text", "color", "wrap", "fill");
 
         string text = Attribute(element, "text") ?? string.Empty;
-        int columns = Flag(element, "wrap", layout) ? layout.ContentWidth / Gui.Font.Width : 0;
-        Label label = new(LabelElement.Lines(text, columns), TextColor(element, layout), 0, 0);
+        int wrapWidth = Flag(element, "wrap", layout) ? layout.ContentWidth : 0;
+        Label label = new(LabelElement.Lines(text, wrapWidth), TextColor(element, layout), 0, 0);
         ControlNode node = layout.AddComponent(label);
         node.HorizontalAlignment = Alignment.Start;
 
         string? id = Attribute(element, "id");
         if (id is not null)
         {
-            layout.Register(new LabelElement(id, label, text, columns));
+            layout.Register(new LabelElement(id, label, text, wrapWidth));
         }
 
         if (!Flag(element, "fill", layout))

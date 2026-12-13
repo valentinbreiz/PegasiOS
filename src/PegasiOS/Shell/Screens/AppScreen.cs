@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using Aura.UI;
 using Aura.UI.Components;
 using Aura.UI.Layout;
 using Aura.UI.Touch;
@@ -42,9 +43,6 @@ namespace PegasiOS.Shell.Screens;
 /// </summary>
 internal sealed class AppScreen : Screen
 {
-    /// <summary>How many characters of the font fit across the screen's content.</summary>
-    private const int NoticeColumns = 42;
-
     /// <summary>The most lines the reason an app is not running takes on the screen. The log has all of it.</summary>
     private const int NoticeLines = 4;
 
@@ -532,7 +530,7 @@ internal sealed class AppScreen : Screen
         Log.WriteString(reason);
         Log.WriteString("\n");
 
-        string notice = string.Join('\n', TextLines.Wrap(what + reason, NoticeColumns, NoticeLines));
+        string notice = string.Join('\n', TextLines.Wrap(what + reason, Gui.Font, ContentWidth, NoticeLines));
         Add(new Label(notice, Palette.DimText, 0, 0), Alignment.Start);
         Arrange();
     }
