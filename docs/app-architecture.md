@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with four, About, Settings, the Text Editor and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with four, About, Settings, the Text Editor and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, what a package holds, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -77,6 +77,17 @@ flowchart TB
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
 | `../Aura.UI/src/Aura.UI/Touch/` | the touch components a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
+
+## A package
+
+An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file. The game's has a fourth, its cartridge.
+
+| File | What it holds |
+|---|---|
+| `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, switches, lists, buttons, labels, bars of commands, dialogs |
+| `main.wasm` | the app's code |
+| a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
 ## From the sources to the image
 
@@ -272,7 +283,7 @@ The `processes` interface reads that table and does two things to a process: end
 
 ## The storage
 
-The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files and the Text Editor are the apps of the phone that do.
+The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT, which any other system reads. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files and the Text Editor are the apps of the phone that do.
 
 ### What the kernel does with a disk
 
