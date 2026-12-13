@@ -16,7 +16,7 @@ namespace PegasiOS.Packages;
 internal static class BuiltInPackages
 {
     /// <summary>The folders under Resources/ of the packages, in the order of their tiles, on one line.</summary>
-    private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Settings", "Apps/TextEditor"];
+    private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Settings"];
 
     /// <summary>Reads the manifest of each package. One whose manifest cannot be read is left out, with the reason in the log.</summary>
     public static List<AppPackage> Load()

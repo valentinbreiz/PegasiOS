@@ -1,6 +1,6 @@
 # Text Editor
 
-The Text Editor writes and changes the texts of the phone's storage. Its tile starts a new text, and a tap on a text in [Files](../Files/README.md) opens that text in it. It is one of the four apps the phone comes with.
+The Text Editor writes and changes the texts of the phone's storage. Its tile starts a new text, and a tap on a text in [Files](../Files/README.md) opens that text in it. The Store installs it, as it does Files.
 
 <p align="center">
   <img src="../../docs/images/text-editor-app.png" alt="The Text Editor running in PegasiOS" width="640"><br>
@@ -47,7 +47,7 @@ The Text Editor is an app like the others, with nothing of its own in the kernel
 | `Program.cs` | what opens a file, saves it, and asks before changes are lost |
 | `TextEditor.csproj` | the project |
 
-`make apps` builds the package into the kernel's image, under `src/PegasiOS/Resources/Apps/TextEditor/`.
+`make apps` builds the package under `packages/TextEditor/`, which `scripts/publish-apps.sh` publishes for the Store.
 
 What the Text Editor stands on in the kernel:
 

@@ -1,6 +1,6 @@
 # Settings
 
-Settings changes how the phone looks, how it tells the time and how it takes its network address: the accent color, the tiles and the picture of Start, the time zone and the clock, and an address from a DHCP server or one set by hand. It is one of the four apps the phone comes with, behind the Settings tile.
+Settings changes how the phone looks, how it tells the time and how it takes its network address: the accent color, the tiles and the picture of Start, the time zone and the clock, and an address from a DHCP server or one set by hand. It is one of the three apps the phone comes with, behind the Settings tile.
 
 <p align="center">
   <img src="../../docs/images/settings-app.png" alt="Settings running in PegasiOS" width="640"><br>
