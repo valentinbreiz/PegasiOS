@@ -58,9 +58,10 @@ public static class App
 
     /// <summary>
     /// Leaves the app's screen for the one it was opened from, once the action that asked
-    /// returns. The app stays loaded. An app whose layout names an event for Back
-    /// (onBack="back" on its Screen) is the one that leaves its screen: Back runs that event
-    /// and nothing else.
+    /// returns, and the app ends: opened again, it starts from Start. It is what Back does
+    /// on the app's main page. An app whose layout names an event for Back (onBack="back"
+    /// on its Screen) is the one that leaves its screen: Back runs that event and nothing
+    /// else.
     /// </summary>
     public static void Leave()
     {

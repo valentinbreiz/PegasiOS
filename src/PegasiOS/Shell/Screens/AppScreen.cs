@@ -20,7 +20,8 @@ namespace PegasiOS.Shell.Screens;
 /// An app of a package, on the screen: the system draws its layout, and its code, a
 /// WebAssembly module, answers the layout's events and its own timers. The app is loaded when
 /// its screen is first opened, runs while the screen is shown and waits where it was while
-/// another one is. It is a process the Task Manager lists, and can end.
+/// another one is, after Home for one. Back from its main page ends it. It is a process the
+/// Task Manager lists, and can end.
 /// <para>
 /// The code of a package that was installed is validated the first time it is read since the
 /// kernel started, which takes seconds: the screen says that the app is opening first, in a
@@ -33,7 +34,8 @@ namespace PegasiOS.Shell.Screens;
 /// <para>
 /// While a dialog of the app's layout is open, the screen shows a layer with it and nothing
 /// else takes the finger. Back leaves the dialog first, then hides the keyboard, then is the
-/// app's when its layout names an event for it, and leaves the screen otherwise.
+/// app's when its layout names an event for it, and otherwise leaves the screen and ends the
+/// app, as the app's own leave does.
 /// </para>
 /// <para>
 /// While a text area of the layout edits, the keyboard is at the screen's bottom, on the
@@ -100,6 +102,22 @@ internal sealed class AppScreen : Screen
     {
         _fileToOpen = path;
         GiveFile();
+    }
+
+    /// <summary>
+    /// Back left the app's main page: the app ends, and starts afresh the next time its
+    /// screen is opened.
+    /// </summary>
+    public override void Left()
+    {
+        if (Process is not null)
+        {
+            Log.WriteString("[PegasiOS] app ");
+            Log.WriteString(Package.Name);
+            Log.WriteString(": ended by Back\n");
+        }
+
+        Unload();
     }
 
     /// <summary>An app that stopped, or could not be loaded, is tried again when its screen is opened again.</summary>

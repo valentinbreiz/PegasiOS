@@ -90,8 +90,8 @@ interface app {
   set-enabled: func(element: u32, enabled: bool);
 
   /// Leaves the app's screen for the one it was opened from, once the action that asked
-  /// returns. The app stays loaded. An app whose layout names an event for Back (onBack) is
-  /// the one that leaves its screen.
+  /// returns, and the app ends, as it does when Back leaves its main page. An app whose
+  /// layout names an event for Back (onBack) is the one that leaves its screen.
   leave: func();
 
   /// The row selected in a ListBox, or the color chosen in a Swatches, from 0, or -1 for none.

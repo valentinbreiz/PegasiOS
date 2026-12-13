@@ -140,7 +140,7 @@ internal sealed class PhoneShell
 
     /// <summary>
     /// Back was pressed: the screen shown does what it has to do of it, and when it has
-    /// nothing, the shell returns to the screen it was opened from. Nothing on the home screen.
+    /// nothing, the shell leaves it. Nothing on the home screen.
     /// </summary>
     public void Back()
     {
@@ -151,8 +151,10 @@ internal sealed class PhoneShell
     }
 
     /// <summary>
-    /// Returns from a screen to the one it was opened from, without asking it. Nothing when it
-    /// is not the one shown, or is the home screen.
+    /// Back leaves a screen from its main page, without asking it: the shell returns to the
+    /// screen it was opened from, and the screen left is told, so an app ends. Home, or a
+    /// screen opened over it, leaves an app where it was. Nothing when the screen is not the
+    /// one shown, or is the home screen.
     /// </summary>
     public void Leave(Screen screen)
     {
@@ -161,20 +163,25 @@ internal sealed class PhoneShell
             return;
         }
 
-        Current.Visible = false;
-        _history.RemoveAt(_history.Count - 1);
+        HideCurrent();
+        screen.Left();
         Show(Current);
     }
 
     /// <summary>
-    /// Takes a screen out of the history, for an app that ended: the shell leaves it when it
-    /// is the one shown, else Back will not return to it.
+    /// Takes a screen out of the history, for an app that ended: the shell returns to the
+    /// screen it was opened from when it is the one shown, else Back will not return to it.
     /// </summary>
     public void Close(Screen screen)
     {
         if (ReferenceEquals(screen, Current))
         {
-            Leave(screen);
+            if (_history.Count > 1)
+            {
+                HideCurrent();
+                Show(Current);
+            }
+
             return;
         }
 
@@ -389,6 +396,13 @@ internal sealed class PhoneShell
         }
 
         return null;
+    }
+
+    /// <summary>Hides the screen shown and takes it off the history: the one it was opened from is shown next.</summary>
+    private void HideCurrent()
+    {
+        Current.Visible = false;
+        _history.RemoveAt(_history.Count - 1);
     }
 
     private void Show(Screen screen)

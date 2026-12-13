@@ -26,7 +26,7 @@ Its manifest names the endings of the files it opens:
 
 and so on for `log`, `ini`, `cfg`, `conf`, `json`, `xml`, `csv`, `yaml`, `yml`, `htm` and `html`. A tap on a file in Files asks the system to open it (`Storage.Open`). The system looks for the first package whose manifest names the ending of the file's name, the ones the phone comes with first, then shows that app and gives it the file. It is a choice of the system, not of Files: any app can name endings in its manifest, and any app with the `storage` interface can ask for a file to be opened.
 
-The app learns of the file through the event its screen names for it, `onOpen="open"`, and reads the path with `App.OpenedFile`. The app is loaded once and stays loaded, so a second file opened from Files reaches the same app, which asks first when its text has changes.
+The app learns of the file through the event its screen names for it, `onOpen="open"`, and reads the path with `App.OpenedFile`. An app left with Home stays loaded, so a second file opened from Files then reaches the same app, which asks first when its text has changes. Back ends the app, once its changes are saved or discarded.
 
 ## What it reaches
 

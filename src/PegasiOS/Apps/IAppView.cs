@@ -14,7 +14,7 @@ internal interface IAppView
 
     /// <summary>
     /// Leaves the app's screen for the one it was opened from, once the app's code has
-    /// returned. The app stays loaded.
+    /// returned, and the app ends, as it does when Back leaves its main page.
     /// </summary>
     void Leave();
 }

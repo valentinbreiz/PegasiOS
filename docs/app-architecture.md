@@ -118,7 +118,7 @@ Nothing else happens until the tile is opened. Then `AppScreen` loads the app, i
 
 A failure before `start` leaves the screen with `Not loaded:` and the reason, which is also in the log. The shell goes on, and the next time the tile is opened the load is tried again. A fault in `start` itself stops the app as a fault in any later call does: see [Within bounds](#within-bounds).
 
-An app that is loaded stays loaded when another screen is shown. It keeps its module and its memory and waits.
+An app that is loaded stays loaded when Home is pressed or another app is shown over it. It keeps its module and its memory and waits. Back from its main page ends it, as End task in the Task Manager does: its module and its memory go, and the next time its tile is opened it is loaded again.
 
 ## The contract
 
@@ -245,7 +245,7 @@ The keyboard on the screen types as a keyboard on the dock does. A tap on a key 
 
 A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again.
 
-Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen.
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
 
 ## Within bounds
 
@@ -350,7 +350,7 @@ So `load-text` and `save-text` move the text between a file and a `TextArea` of 
 
 A manifest can name the endings of the files its app opens, `<Opens ending="txt" />`: letters and digits after the last dot of a name, 16 at most. `open` asks the system to show the app that opens a file, with that file. The system takes the first package whose manifest names the file's ending, whatever its case, the ones the phone comes with first, then the installed ones in the order they were read. It shows that app once the action that asked has returned, and has it read the path (`app.opened-file`) in the event its `Screen` names for it (`onOpen`). A name that starts with its only dot, as `.profile`, has no ending.
 
-The choice is the system's and not the asking app's: Files asks for a file to be opened, and does not know which app will. Any app with the `storage` interface can ask, and any app can name endings. `open` answers `no-app` when no app opens the file, and Files then tells of the file in a dialog. The app that opens a file is loaded once and stays loaded, as any app: a second file reaches it where it was.
+The choice is the system's and not the asking app's: Files asks for a file to be opened, and does not know which app will. Any app with the `storage` interface can ask, and any app can name endings. `open` answers `no-app` when no app opens the file, and Files then tells of the file in a dialog. The app that opens a file stays loaded until Back ends it, as any app: a second file opened meanwhile reaches it where it was.
 
 ### What it leaves out
 
