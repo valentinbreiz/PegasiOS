@@ -184,7 +184,7 @@ internal static class Program
 An app gets on a phone in one of two ways. The phone comes with the packages of the kernel's image, and the Store installs every other from an online repository. To try an app, put it in the image: add its package's folder to the image's list, in `src/PegasiOS/Packages/BuiltInPackages.cs`:
 
 ```csharp
-private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Settings", "Apps/TextEditor", "Apps/Laps"];
+private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Settings", "Apps/Laps"];
 ```
 
 `make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package: under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds, for an app that line names, and under `packages/<Name>/` for the others. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last two, for the notices of what the modules carry:
@@ -197,20 +197,20 @@ src/PegasiOS/Resources/Apps/Laps: main.wasm 65969 bytes, Laps.xml main.wasm pack
 src/PegasiOS/Resources/Apps/Settings: main.wasm 86594 bytes, main.wasm package.xml Settings.xml
 src/PegasiOS/Resources/Apps/Store: main.wasm 67085 bytes, main.wasm package.xml Store.xml
 packages/TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
-src/PegasiOS/Resources/Apps/TextEditor: main.wasm 59164 bytes, main.wasm package.xml TextEditor.xml
+packages/TextEditor: main.wasm 59164 bytes, main.wasm package.xml TextEditor.xml
 packages/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 src/PegasiOS/Resources/Apps/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 ```
 
-`make run` builds the kernel and boots it. The Laps tile comes after the Text Editor's. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
+`make run` builds the kernel and boots it. The Laps tile comes after Settings'. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
 
 ```
 [PegasiOS] screen Laps
-[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 200 ms
+[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 195 ms
 [PegasiOS] app Laps: started in 39 ms
-[Laps] lap 1 at 0:07.1
-[Laps] lap 2 at 0:08.8
-[Laps] lap 3 at 0:10.2
+[Laps] lap 1 at 0:07.5
+[Laps] lap 2 at 0:09.1
+[Laps] lap 3 at 0:10.5
 ```
 
 The kernel's own build compiles no app: the built package is a part of the repository. Commit `src/PegasiOS/Resources/Apps/Laps/` with the sources, each time `make apps` changed it.
@@ -218,8 +218,8 @@ The kernel's own build compiles no app: the built package is a part of the repos
 `scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=0,-76 sleep=0.4 tap sleep=4 \
-    move=-174,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-76 sleep=0.4 tap sleep=4 \
+    move=74,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
     move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
 ```
 

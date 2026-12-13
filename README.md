@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with four, About, Settings, a text editor and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with three, About, Settings and a Store, and the Store installs the others from an online repository: a file manager, a text editor, a game and a task manager. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -35,13 +35,13 @@ make shot     # build, boot without a window, save the screen to out/home.png
 
 - [About](apps/About/README.md): what the kernel found of the machine, and how the network is set
 - [Settings](apps/Settings/README.md): the accent color, Start, the time zone and the clock, and the network's address
-- [Text Editor](apps/TextEditor/README.md): writes and changes the texts of the storage, and opens the one tapped in Files
 - [Store](apps/Store/README.md): installs the other apps from an online repository
+- [Text Editor](apps/TextEditor/README.md): writes and changes the texts of the storage, and opens the one tapped in Files
 - [Cosmic Inw4ders](apps/CosmicInw4ders/README.md): a game for the WASM-4 console, as its author built it
 - [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory
 - [Files](apps/Files/README.md): the folders and the files of the phone's storage
 
-The first four come with the phone, and the Store installs the three others.
+The first three come with the phone, and the Store installs the four others.
 
 ## Documentation
 
