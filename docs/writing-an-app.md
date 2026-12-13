@@ -11,14 +11,14 @@ The sources of an app for PegasiOS are four files in a folder: a project, a mani
 
 ## What you need
 
-PegasiOS must build on your machine first: the [README](../README.md#requirements) lists what that takes, and `make run` should open the phone.
+PegasiOS must build on your machine first: [Building and running](development.md#requirements) lists what that takes, and `make run` should open the phone.
 
 An app's code is compiled by [NetWasm](https://github.com/zion-sati/netwasm), which asks for more:
 
 - A .NET 10 SDK that is 10.0.303 or later. `dotnet --version`, run in the repository, says which one a build uses. With an older one `make apps` stops on `error NWSDK086: NetWasm needs .NET SDK 10.0.303 or newer`. The kernel builds with it too, so one SDK does for both.
 - NetWasm itself, which the first `make apps` fetches from nuget.org: 1.2 GB of packages.
 
-NetWasm's compiler is not open source. The NetWasm Community License makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement. Read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before you build an app with it.
+NetWasm's compiler is not open source. The NetWasm Community License makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement. Read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before you build an app with it. What the compiler puts in a module is under the MIT and Apache-2.0 licenses.
 
 ## The four files
 
@@ -251,7 +251,7 @@ What follows from it:
 
 ## The screen
 
-A layout is a `Screen` whose elements are stacked from top to bottom:
+A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and its elements are stacked from top to bottom:
 
 | Element | Attributes | Event | What the code does with it |
 |---|---|---|---|
