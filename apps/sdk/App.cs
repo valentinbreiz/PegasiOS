@@ -25,6 +25,15 @@ public static class App
     /// <summary>What the system runs by number: an action's number is its place here.</summary>
     private static readonly List<Action> s_actions = [];
 
+    /// <summary>
+    /// The path of the file the system gave the app to open last, from the root of the phone's
+    /// volume, empty until it gives one. Another app asked for it with
+    /// <see cref="Storage.Open" />, because the app's package.xml names the ending of the file's
+    /// name (&lt;Opens ending="txt" /&gt;), and the system raised the event the app's Screen names
+    /// for it (onOpen="open"). Reading the file needs the "storage" interface.
+    /// </summary>
+    public static string OpenedFile => AppImports.OpenedFile();
+
     /// <summary>The element with that id in the layout. An id the layout does not have stops the app.</summary>
     public static Element Find(string id)
     {

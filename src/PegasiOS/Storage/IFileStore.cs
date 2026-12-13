@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace PegasiOS.Storage;
 
@@ -34,6 +35,12 @@ internal interface IFileStore
     /// </returns>
     FileResult ReadFolder(string path, List<FileEntry> entries);
 
+    /// <summary>Whether something has that path, and what: a folder, or a file of a size.</summary>
+    /// <param name="path">The path. The root is a folder.</param>
+    /// <param name="entry">Takes what has the path. Null unless the answer is true.</param>
+    /// <returns>False when nothing has the path, and when the storage has no volume ready.</returns>
+    bool TryStat(string path, [NotNullWhen(true)] out FileEntry? entry);
+
     /// <summary>Makes an empty folder. The folder it goes in must be there.</summary>
     /// <returns>
     /// <see cref="FileResult.Done"/>, <see cref="FileResult.AlreadyExists"/>,
@@ -64,22 +71,22 @@ internal interface IFileStore
     FileResult Rename(string path, string name);
 
     /// <summary>
-    /// Reads all a file holds. It is the kernel's own way to a file: the "storage" interface
-    /// gives an app nothing that reads what a file holds.
+    /// Reads all a file holds: for the kernel's own files, and for an app's texts, which the
+    /// "storage" interface checks are texts.
     /// </summary>
     /// <param name="path">The file's path.</param>
     /// <param name="maxBytes">The most bytes the caller takes: a larger file is not read.</param>
     /// <param name="bytes">Takes what the file holds. Empty unless the answer is <see cref="FileResult.Done"/>.</param>
     /// <returns>
     /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/> when no file has that
-    /// path, <see cref="FileResult.NotReady"/>, or <see cref="FileResult.Failed"/>, which a
-    /// file larger than the caller takes is too.
+    /// path, <see cref="FileResult.TooLarge"/> for a file larger than the caller takes,
+    /// <see cref="FileResult.NotReady"/>, or <see cref="FileResult.Failed"/>.
     /// </returns>
     FileResult ReadFile(string path, int maxBytes, out byte[] bytes);
 
     /// <summary>
     /// Writes a file, in place of the file that has that path. The folder it goes in must be
-    /// there. It is the kernel's own way to a file, as <see cref="ReadFile"/> is.
+    /// there.
     /// </summary>
     /// <returns>
     /// <see cref="FileResult.Done"/>, <see cref="FileResult.NotFound"/> when the folder it

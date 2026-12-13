@@ -3,7 +3,6 @@
 using System.Drawing;
 using Aura.UI;
 using Aura.UI.Touch;
-using Cosmos.Kernel.System.Graphics;
 
 namespace PegasiOS.Shell.Components;
 
@@ -20,17 +19,14 @@ internal sealed class AppTile : TouchButton
     private const int LetterScale = 2;
     private const int CaptionGap = 12;
 
-    private readonly Canvas _letter;
+    /// <summary>The first letter of the name, drawn on the icon.</summary>
+    private readonly string _letter;
 
     /// <param name="iconFrame">The frame of the skin the icon is drawn with while the tile is at rest.</param>
     public AppTile(string name, string iconFrame, int x, int y)
         : base(name, x, y, TileWidth, TileHeight, iconFrame, "button.tile.pressed")
     {
-        // The letter at the font's size, stretched when the tile is drawn.
-        string letter = name.Substring(0, 1);
-        _letter = new Canvas(Gui.Font.MeasureString(letter), Gui.Font.Height);
-        _letter.Clear(Color.Transparent);
-        _letter.DrawString(letter, Gui.Font, Palette.Text, 0, 0);
+        _letter = name.Substring(0, 1);
     }
 
     public override void Draw()
@@ -41,9 +37,10 @@ internal sealed class AppTile : TouchButton
         int iconX = (Width - IconSize) / 2;
         DrawFrame(Frame, iconX, 0, IconSize, IconSize);
 
-        int letterWidth = _letter.Width * LetterScale;
-        int letterHeight = _letter.Height * LetterScale;
-        GetBuffer().DrawCanvas(_letter, iconX + ((IconSize - letterWidth) / 2), (IconSize - letterHeight) / 2, letterWidth, letterHeight);
+        // The letter twice the font's size, in the middle of the icon.
+        int letterWidth = TextDrawing.MeasureString(Gui.Font, _letter, LetterScale);
+        int letterHeight = Gui.Font.Height * LetterScale;
+        TextDrawing.DrawString(GetBuffer(), _letter, Gui.Font, Palette.Text, iconX + ((IconSize - letterWidth) / 2), (IconSize - letterHeight) / 2, LetterScale);
 
         DrawString(Text, Gui.Font, Palette.Text, (Width - Gui.Font.MeasureString(Text)) / 2, IconSize + CaptionGap);
     }

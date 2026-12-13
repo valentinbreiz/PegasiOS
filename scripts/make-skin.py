@@ -360,6 +360,12 @@ def command_glyphs():
     drive = union(outline(box(5, 11, 30, 18, 5), 3), disc(28, 20, 2), box(10, 18.5, 10, 3, 1.5))
     # Three quarters of a ring, and an arrow head where it stops, at the top.
     turn = union(cut(outline(disc(20, 20, 13), 3.5), box(20, 0, 20, 20)), polygon((19, 2), (28, 8.25), (19, 14.5)))
+    # A diskette: its body with a corner cut, the shutter at the top with its window, and the label.
+    diskette = cut(
+        polygon((6, 6), (28, 6), (34, 12), (34, 34), (6, 34)),
+        union(box(12, 6, 13, 9, 1), box(11, 21, 18, 9, 2)))
+    shutter_window = box(19, 7.5, 3, 5.5, 1)
+    cross = union(box(18.5, 8, 3, 24, 1.5), box(8, 18.5, 24, 3, 1.5))
     shapes = {
         "new-folder": cut(folder, plus),
         "select": union(outline(square, 3), TICK),
@@ -370,6 +376,8 @@ def command_glyphs():
         "cancel": union(stroke(3.5, (10, 10), (30, 30)), stroke(3.5, (30, 10), (10, 30))),
         "set-up": drive,
         "refresh": turn,
+        "save": union(diskette, shutter_window),
+        "add": cross,
     }
     return [Frame(f"button.command.{name}", Picture(GLYPH, GLYPH, (WHITE, shape)), place=("center", "center")) for name, shape in shapes.items()]
 

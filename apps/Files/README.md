@@ -7,7 +7,7 @@ Files is the phone's file manager: it shows the folders and the files of the pho
   <sub>Files, on a folder of the phone's storage, in the PinePhone virtual machine.</sub>
 </p>
 
-It lists a folder with its folders first, by name or by size, each entry with a picture of its kind, and a finger scrolls the list. A tap on a row opens a folder or tells of a file, and Back goes to the folder above. New folder asks for a name, which the keyboard on the screen types. A finger that stays on a row, or Select, starts a selection: a tap then marks a row, and the bar under the list renames what is marked or deletes it, a folder with all it holds. Nothing is deleted before a dialog has said what will be and was answered.
+It lists a folder with its folders first, by name or by size, each entry with a picture of its kind, and a finger scrolls the list. A tap on a row opens a folder, or a file in the app that opens its kind: a text in the [Text Editor](../TextEditor/README.md). A file no app opens has its details told in a dialog. Back goes to the folder above. New folder asks for a name, which the keyboard on the screen types. A finger that stays on a row, or Select, starts a selection: a tap then marks a row, and the bar under the list renames what is marked or deletes it, a folder with all it holds. Nothing is deleted before a dialog has said what will be and was answered.
 
 Its code is about 900 lines of C#, which make a module of 112 KB.
 
@@ -33,9 +33,9 @@ An app reaches nothing of the system but the interfaces its manifest names. File
 
 | Interface | What Files does with it |
 |---|---|
-| `storage` | lists a folder, makes one, renames an entry, deletes what is marked, and sets up a blank disk |
+| `storage` | lists a folder, makes one, renames an entry, deletes what is marked, asks the system to open a file, and sets up a blank disk |
 
-Files is an app like the others, with nothing of its own in the kernel: any app has the `storage` interface once its manifest asks for it. An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder a part at a time, in an order the system sorts it in, makes a folder, renames an entry, deletes a file or a folder with all it holds, and sets up a blank disk. It does not read or write what a file holds yet, and it has no dates: [The storage](../../docs/app-architecture.md#the-storage) has the rest.
+Files is an app like the others, with nothing of its own in the kernel: any app has the `storage` interface once its manifest asks for it. An app names a place by a path from the volume's root, as `/Documents/Notes`, so it has no name for anything outside the volume. The interface lists a folder a part at a time, in an order the system sorts it in, makes a folder, renames an entry, deletes a file or a folder with all it holds, and sets up a blank disk. It reads and writes texts, which Files leaves to the Text Editor, and it has no dates: [The storage](../../docs/app-architecture.md#the-storage) has the rest.
 
 ## Sources
 

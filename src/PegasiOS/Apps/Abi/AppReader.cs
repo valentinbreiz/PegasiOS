@@ -31,17 +31,33 @@ internal static class AppReader
     /// <exception cref="WasmException">The text is not inside the module's memory, or is too long.</exception>
     public static string Read(ReadOnlySpan<byte> memory, int address, int length, string function)
     {
+        return Read(memory, address, length, function, MaxLength);
+    }
+
+    /// <summary>Reads a text the module passes, for a function that takes a longer one than most.</summary>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <param name="maxLength">The longest text the function takes, in bytes.</param>
+    /// <exception cref="WasmException">The text is not inside the module's memory, or is too long.</exception>
+    public static string Read(ReadOnlySpan<byte> memory, int address, int length, string function, int maxLength)
+    {
+        Check(memory, address, length, function);
+        if (length > maxLength)
+        {
+            throw new WasmException($"{function}: a text of {length} bytes, and the system reads {maxLength} at most.");
+        }
+
+        return Encoding.UTF8.GetString(memory.Slice(address, length));
+    }
+
+    /// <summary>Checks that a text the module passes is inside its memory, before a byte of it is read.</summary>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <exception cref="WasmException">The text is not inside the module's memory.</exception>
+    public static void Check(ReadOnlySpan<byte> memory, int address, int length, string function)
+    {
         if (address < 0 || length < 0 || (long)address + length > memory.Length)
         {
             throw new WasmException($"{function}: a text of {length} bytes at {address} is outside the app's memory.");
         }
-
-        if (length > MaxLength)
-        {
-            throw new WasmException($"{function}: a text of {length} bytes, and the system reads {MaxLength} at most.");
-        }
-
-        return Encoding.UTF8.GetString(memory.Slice(address, length));
     }
 
     /// <summary>Reads a list of texts the module passes.</summary>

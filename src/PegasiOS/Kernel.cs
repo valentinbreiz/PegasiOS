@@ -5,7 +5,6 @@ using System.Diagnostics;
 using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
@@ -48,8 +47,9 @@ public class Kernel : Sys.Kernel
             MouseManager.SetPosition(canvas.Width / 2, canvas.Height / 2);
 
             // The kit starts with its own skin, which its desktop components keep. Its touch
-            // components and the shell's own take their frames from the shell's skin.
-            Gui.Initialize(canvas, PCScreenFont.DefaultFont);
+            // components and the shell's own take their frames from the shell's skin, and every
+            // component draws its text in the shell's font.
+            Gui.Initialize(canvas, ShellFont.Load());
             ShellSkin.Load();
 
             // The apps: the ones of the image, and the ones installed on the phone's storage.

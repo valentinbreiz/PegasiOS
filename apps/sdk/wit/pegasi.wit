@@ -11,11 +11,12 @@ interface app {
   find: func(id: string) -> u32;
 
   /// What a Label, a Button or a Command says, the value on the right of a Row, the text a
-  /// TextField holds, what a Dialog says under its title, what a ListBox says while it has
-  /// no row, or the title the screen has while a Page is shown.
+  /// TextField or a TextArea holds, what a Dialog says under its title, what a ListBox says
+  /// while it has no row, or the title the screen has while a Page is shown. A text is 4096
+  /// bytes at most, and 64 KiB for a TextArea, which then has its caret at its start.
   set-text: func(element: u32, text: string);
 
-  /// What set-text sets, as it is now: in a TextField, what was typed.
+  /// What set-text sets, as it is now: in a TextField or a TextArea, what was typed.
   text: func(element: u32) -> string;
 
   /// The rows of a ListBox, each one line. In a row, a tab separates the title, on the
@@ -134,6 +135,11 @@ interface app {
 
   /// The buttons of a GamePad that are held now, by a finger or by a key.
   buttons: func(element: u32) -> pad-buttons;
+
+  /// The path of the file the system gave the app to open last, from the root of the phone's
+  /// volume: another app asked it to open the file (storage.open), and the system raised the
+  /// event the Screen names for it (onOpen). Empty until it gives one.
+  opened-file: func() -> string;
 }
 
 /// The phone as a whole: its clock, the date and the time, what the kernel found of the machine
@@ -386,6 +392,12 @@ interface storage {
     not-ready,
     /// The volume or the disk refused.
     failed,
+    /// The file, or the text to write, is larger than read-text or write-text take: 64 KiB.
+    too-large,
+    /// The file holds something else than a text in UTF-8.
+    not-text,
+    /// No app of the phone opens a file whose name ends that way.
+    no-app,
   }
 
   /// What a folder holds under one name.
@@ -413,6 +425,14 @@ interface storage {
     entries: list<folder-entry>,
     /// How many entries the folder holds in all.
     total: u32,
+  }
+
+  /// What a text file holds.
+  record text-file {
+    /// done, or why there is no text.
+    %result: file-result,
+    /// The text, empty unless the result is done.
+    text: string,
   }
 
   /// What the storage is ready for now.
@@ -443,6 +463,38 @@ interface storage {
   /// something else in the folder has that name, and bad-path for a name the volume does not
   /// keep as it is written, as create-folder does.
   rename: func(path: string, name: string) -> file-result;
+
+  /// What a text file holds, 64 KiB at most: too-large for a larger file, and not-text for one
+  /// whose bytes are not UTF-8, or hold a zero. The byte order mark a file may start with is
+  /// not part of the text. It answers not-found when no file has the path: a folder has none.
+  /// The text goes into the app's memory, which costs the app some 7.5 million instructions
+  /// for 64 KiB: load-text puts it in a TextArea for nothing.
+  read-text: func(path: string) -> text-file;
+
+  /// Writes a text to a file, in UTF-8, 64 KiB at most. The folder it goes in must be there.
+  /// With replace, it takes the place of the file that has the path; without it, it answers
+  /// already-exists when something has the path. It answers bad-path for a name the volume
+  /// does not keep as it is written, as create-folder does, and already-exists for a folder.
+  write-text: func(path: string, text: string, replace: bool) -> file-result;
+
+  /// Puts what a text file holds in a TextArea of the app's layout, as read-text reads it,
+  /// without the text passing through the app's memory. The TextArea keeps the ends of the
+  /// file's lines: a file whose lines end with a carriage return and a line feed shows line
+  /// feeds alone, and save-text writes them back as they were. The TextArea is as it was when
+  /// the result is not done. An element that is no TextArea stops the app.
+  load-text: func(path: string, element: u32) -> file-result;
+
+  /// Writes what a TextArea of the app's layout holds to a file, as write-text writes a text,
+  /// without the text passing through the app's memory: with the ends of lines of the file
+  /// load-text put in it, and line feeds after set-text. An element that is no TextArea stops
+  /// the app.
+  save-text: func(path: string, element: u32, replace: bool) -> file-result;
+
+  /// Has the system show the app that opens a file, with that file, once the action that
+  /// asked returns: the app of the first package whose manifest names the ending of the
+  /// file's name (<Opens ending="txt" />), the ones the phone comes with first. It answers
+  /// not-found when no file has the path, and no-app when no app opens it, or it is a folder.
+  open: func(path: string) -> file-result;
 }
 
 /// The phone's packages, for a package manager: the apps an online repository offers, the

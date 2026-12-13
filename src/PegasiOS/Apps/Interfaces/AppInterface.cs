@@ -42,6 +42,9 @@ internal sealed class AppInterface
     /// <summary>The timers the app asked for, in the order it did. An action of the app may add one.</summary>
     public IReadOnlyList<AppTimer> Timers => _timers;
 
+    /// <summary>The path of the file the system gave the app to open last, empty until it gives one.</summary>
+    public string OpenedFile { get; set; } = string.Empty;
+
     /// <param name="view">The app's layout.</param>
     /// <param name="writer">Writes what a function returns into the app's memory.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
@@ -79,6 +82,7 @@ internal sealed class AppInterface
         imports.AddAction("every", 2, Every);
         imports.AddAction("log", 2, Log);
         imports.AddFunction("buttons", 1, GetButtons);
+        imports.AddAction("opened-file", 1, GetOpenedFile);
         return imports;
     }
 
@@ -117,7 +121,7 @@ internal sealed class AppInterface
     private int SetText(Span<byte> memory, ReadOnlySpan<int> arguments)
     {
         AppElement element = Element(arguments[0], "app.set-text");
-        string text = AppReader.Read(memory, arguments[1], arguments[2], "app.set-text");
+        string text = AppReader.Read(memory, arguments[1], arguments[2], "app.set-text", element.MaxTextBytes);
         try
         {
             element.SetText(text);
@@ -449,6 +453,15 @@ internal sealed class AppInterface
         {
             throw new WasmException($"app.buttons: {ex.Message}");
         }
+    }
+
+    /// <summary>opened-file(result): the path of the file the system gave the app to open last. Its address and its length are written at "result".</summary>
+    private int GetOpenedFile(Span<byte> memory, ReadOnlySpan<int> arguments)
+    {
+        // The place of the answer first: the allocator runs for nothing when it is outside.
+        _writer.Require(arguments[0], 8, "app.opened-file");
+        _writer.WriteText(arguments[0], OpenedFile, "app.opened-file");
+        return 0;
     }
 
     /// <summary>The element the app has that number for.</summary>

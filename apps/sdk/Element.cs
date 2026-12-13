@@ -61,15 +61,17 @@ public readonly struct Element
 
     /// <summary>
     /// Sets what a Label, a Button or a Command says, the value on the right of a Row, the
-    /// text a TextField holds, what a Dialog says under its title, what a ListBox says while
-    /// it has no row, or the title the screen has while a Page is shown.
+    /// text a TextField or a TextArea holds, what a Dialog says under its title, what a ListBox
+    /// says while it has no row, or the title the screen has while a Page is shown. A text is
+    /// 4096 bytes of UTF-8 at most, and 64 KiB for a TextArea, which then has its caret at its
+    /// start.
     /// </summary>
     public void SetText(string text)
     {
         AppImports.SetText(_number, text);
     }
 
-    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextField, what was typed.</summary>
+    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextField or a TextArea, what was typed.</summary>
     public string GetText()
     {
         return AppImports.Text(_number);

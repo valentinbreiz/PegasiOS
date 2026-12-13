@@ -19,7 +19,8 @@ namespace PegasiOS.Shell.Layout;
 /// Builds the components of a layout file. The elements it knows:
 /// <list type="bullet">
 /// <item>Screen, the root: title, onBack (Back was pressed: the screen is left only when the
-/// app's code asks for it). Its elements are stacked top to bottom.</item>
+/// app's code asks for it), onOpen (the system gave the app a file to open, whose path the
+/// app's code asks for). Its elements are stacked top to bottom.</item>
 /// <item>Page, elements of the screen that are shown together: id, title (what the top of the
 /// screen says while the page is shown: the screen's own title without it). A screen shows
 /// one of its pages at a time, the first of the file at the start, and the app's code shows
@@ -47,6 +48,9 @@ namespace PegasiOS.Shell.Layout;
 /// (what the button that goes on says: without it the dialog only tells), cancel (what its
 /// other button says, "Cancel" by default), onAccept. It can hold one TextField, which the
 /// keyboard on the screen types in: id.</item>
+/// <item>TextArea, a text of many lines a finger scrolls and a tap edits, with the keyboard at
+/// the screen's bottom while it does: id, onChange (keys changed the text). It takes the height
+/// the screen has left, above the keyboard while it is shown.</item>
 /// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
 /// <item>Wasm4, the screen of a WASM-4 console: id, cartridge (the file of the app's package the
 /// console runs), scale (how many pixels of the panel a pixel of the console takes each way: the
@@ -76,9 +80,10 @@ internal static class LayoutLoader
     /// <exception cref="InvalidDataException">The file is wrong.</exception>
     public static void BuildScreen(NanoXMLNode screen, AppLayout layout)
     {
-        CheckAttributes(screen, layout, "title", "onBack");
+        CheckAttributes(screen, layout, "title", "onBack", "onOpen");
         layout.Title = Attribute(screen, "title") ?? throw layout.Error("<Screen> has no title.");
         layout.BackEvent = Attribute(screen, "onBack");
+        layout.OpenEvent = Attribute(screen, "onOpen");
 
         foreach (NanoXMLNode element in screen.SubNodes)
         {
@@ -193,6 +198,8 @@ internal static class LayoutLoader
                 throw layout.Error("<Command> is not in a <CommandBar>.");
             case "TextField":
                 throw layout.Error("<TextField> is not in a <Dialog>.");
+            case "TextArea":
+                return BuildTextArea(element, layout);
             case "Wasm4":
                 return BuildWasm4(element, layout);
             case "GamePad":
@@ -207,15 +214,15 @@ internal static class LayoutLoader
         CheckAttributes(element, layout, "id", "text", "color", "wrap", "fill");
 
         string text = Attribute(element, "text") ?? string.Empty;
-        int columns = Flag(element, "wrap", layout) ? layout.ContentWidth / Gui.Font.Width : 0;
-        Label label = new(LabelElement.Lines(text, columns), TextColor(element, layout), 0, 0);
+        int wrapWidth = Flag(element, "wrap", layout) ? layout.ContentWidth : 0;
+        Label label = new(LabelElement.Lines(text, wrapWidth), TextColor(element, layout), 0, 0);
         ControlNode node = layout.AddComponent(label);
         node.HorizontalAlignment = Alignment.Start;
 
         string? id = Attribute(element, "id");
         if (id is not null)
         {
-            layout.Register(new LabelElement(id, label, text, columns));
+            layout.Register(new LabelElement(id, label, text, wrapWidth));
         }
 
         if (!Flag(element, "fill", layout))
@@ -431,6 +438,34 @@ internal static class LayoutLoader
         if (id is not null)
         {
             layout.Register(new ListBoxElement(id, list));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildTextArea(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "onChange");
+        foreach (NanoXMLNode inner in element.SubNodes)
+        {
+            throw layout.Error($"<{inner.Name}> cannot be in a <TextArea>: a TextArea holds nothing.");
+        }
+
+        // It takes the height the screen has left, which the screen's layout gives it.
+        TextArea area = new(0, 0, layout.ContentWidth, TouchKeyboard.BoardHeight)
+        {
+            Changed = layout.Handler(Attribute(element, "onChange"))
+        };
+
+        ControlNode node = layout.AddComponent(area);
+        node.HorizontalAlignment = Alignment.Stretch;
+        node.Height = LayoutNode.Star;
+        layout.AddTextArea(area);
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new TextAreaElement(id, area));
         }
 
         return node;

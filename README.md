@@ -5,7 +5,7 @@
 
 A phone operating system written in C# on [Cosmos](https://github.com/CosmosOS/Cosmos) gen3. The first target is the [PinePhone Beta Edition with Convergence Package](docs/pinephone.md).
 
-PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with three, About, Settings and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
+PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped like the phone and runs a small touch shell, whose apps are WebAssembly modules. It comes with four, About, Settings, a text editor and a Store, and the Store installs the others from an online repository: a game, a task manager and a file manager. It does not run on a real PinePhone yet.
 
 <p align="center">
   <img src="docs/images/pegasios-in-qemu.png" alt="PegasiOS in the PinePhone virtual machine" width="640"><br>
@@ -17,13 +17,14 @@ PegasiOS is at its first steps: a kernel that boots in a virtual machine shaped 
 - The kernel builds for ARM64 against Cosmos 3.0.101 from nuget.org.
 - It boots in QEMU on a machine with the phone's CPU model, memory, panel size and storage size.
 - It runs a shell on the 720x1440 panel: a status bar, a navigation bar with Back and Home, and a home screen with the clock and a tile for each app over a wallpaper. Every tile opens an app: [Apps](#apps) lists them.
-- The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
+- The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin). Their text is in [Open Sans](https://github.com/googlefonts/opensans), drawn with soft edges by Cosmos's TrueType rasterizer, at the size and in the lines of the bitmap font the screens were laid out with.
 - Its apps come as packages: a layout the system draws, and code in WebAssembly, written in C#, that reaches only the interfaces of the system its manifest names. The shell has no screen of its own but Home, and the phone's own apps are built as anyone's would be. See [Apps](#apps).
 - It has a Store: an app that lists the packages of an online repository, downloads one over https, and installs it on the phone's storage once the kernel has checked it. An installed app has a tile, and is there the next time the phone starts. See [Store](apps/Store/README.md).
 - It has settings: an app changes the accent color of every component, the tiles and the picture of Start, the time zone, the clock, and how the phone takes its network address, and the phone keeps them on its storage. See [Settings](apps/Settings/README.md).
 - It runs a game as its author built it: [Cosmic Inw4ders](https://wasm4.org/play/cosmic-inw4ders), a cartridge for the [WASM-4](https://wasm4.org) console, plays in one of those apps, which is the console around it. See [Cosmic Inw4ders](apps/CosmicInw4ders/README.md).
 - It has a storage: a FAT32 volume on the phone's disk, which the kernel mounts when it starts and which any other system reads. The kernel never writes to a disk on its own: a blank disk stays blank until the Store or Files is told to set it up. See [The storage](docs/app-architecture.md#the-storage), and [Files](apps/Files/README.md), the app over it.
-- Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field.
+- It edits texts: a tap on a text in Files opens it in the [Text Editor](apps/TextEditor/README.md), which the system picks because its manifest names the file's ending. The text scrolls under a finger, and a tap puts the caret and brings up the keyboard.
+- Its components are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field or a text.
 - The mouse stands in for the finger: the pointer is where the finger is, a click is a tap. Escape is Back.
 
 Do not build it against an older Cosmos: the collector of the releases before 3.0.101 has a defect that can halt the kernel once a module is loaded. On 3.0.97, opening the game did, each time. [On Cosmos 3.0.101](docs/app-architecture.md#on-cosmos-30101) has what was measured.
@@ -79,10 +80,11 @@ The kit keeps its own skin for its desktop components. A frame a component asks 
 
 ## Apps
 
-The phone comes with About, Settings and the Store, and the Store installs the three others. Each has a page of its own:
+The phone comes with About, Settings, the Text Editor and the Store, and the Store installs the three others. Each has a page of its own:
 
 - [About](apps/About/README.md): what the kernel found of the machine, and how the network is set
 - [Settings](apps/Settings/README.md): the accent color, Start, the time zone and the clock, and the network's address
+- [Text Editor](apps/TextEditor/README.md): writes and changes the texts of the storage, and opens the one tapped in Files
 - [Store](apps/Store/README.md): installs the other apps from an online repository
 - [Cosmic Inw4ders](apps/CosmicInw4ders/README.md): a game for the WASM-4 console, as its author built it
 - [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory
@@ -201,12 +203,12 @@ Not there yet: reading and writing what a file holds, and copying or moving one.
 | Path | What it holds |
 |---|---|
 | `src/PegasiOS/` | the kernel: `Kernel.cs`, which runs the shell, and `EmbeddedFiles.cs`, which reads what is under `Resources/` |
-| `src/PegasiOS/Shell/` | the phone's interface: `PhoneShell.cs`, its skin and the colors of its text, the screens under `Screens/`, the phone's own components under `Components/` (the two bars, a tile, the gamepad, a console's screen) and what builds an app's screen from its layout under `Layout/` |
+| `src/PegasiOS/Shell/` | the phone's interface: `PhoneShell.cs`, its skin, its font and the colors of its text, the screens under `Screens/`, the phone's own components under `Components/` (the two bars, a tile, the gamepad, a console's screen) and what builds an app's screen from its layout under `Layout/` |
 | `src/PegasiOS/Apps/` | what an app is to the system: its package, the loaded app and its screen as its code reaches it, how a value crosses to a module under `Abi/`, and the interfaces a module imports under `Interfaces/` |
 | `src/PegasiOS/Storage/`, `Processes/`, `Hardware/` | the phone's volume, its processes, and what the kernel found of the machine |
 | `src/PegasiOS/Packages/`, `Network/` | the phone's packages and the repository more come from, and what downloads |
 | `src/PegasiOS/Wasm/`, `Wasm4/` | the WebAssembly engine, and the WASM-4 console |
-| `src/PegasiOS/Resources/` | the wallpaper, the skin and the built packages of the apps the phone comes with, which the kernel embeds |
+| `src/PegasiOS/Resources/` | the wallpaper, the skin, the font and the built packages of the apps the phone comes with, which the kernel embeds |
 | `packages/` | the built packages of the other apps, which the Store installs once they are published |
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, where the kernel is built |
 | `../Aura.UI` | the UI kit, in a repository of its own: the touch components the shell and the apps' screens are made of are under its `src/Aura.UI/Touch/` |
@@ -222,6 +224,8 @@ Not there yet: reading and writing what a file holds, and copying or moving one.
 BSD 3-Clause, see [LICENSE](LICENSE).
 
 The banner and the home screen's wallpaper (`src/PegasiOS/Resources/51-pegasi.png`) are crops of an [ESO image](https://www.eso.org/public/images/eso1517c/), credit ESO/Digitized Sky Survey 2, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The About app shows the credit.
+
+The phone's font (`src/PegasiOS/Resources/Fonts/OpenSans-Regular.ttf`) is Open Sans Regular 3.003, copyright 2020 The Open Sans Project Authors, under the [SIL Open Font License 1.1](src/PegasiOS/Resources/Fonts/OFL.txt). It is the file of [googlefonts/opensans](https://github.com/googlefonts/opensans) as published there (`fonts/ttf/`, commit `bd7e376`), and the kernel embeds the license with it.
 
 The console's drawing code and its font are ported from [WASM-4](https://github.com/aduros/wasm4), which is under the ISC license: [src/PegasiOS/Wasm4/LICENSE.md](src/PegasiOS/Wasm4/LICENSE.md) has the notice. The cartridge comes from the same repository: [apps/CosmicInw4ders/LICENSE.md](apps/CosmicInw4ders/LICENSE.md) has the notice and where the file is from. The kernel links [WACS](https://github.com/kelnishi/WACS), under the Apache-2.0 license, from nuget.org.
 
