@@ -15,7 +15,7 @@ namespace PegasiOS.Sdk;
 /// <see cref="Refresh" /> and <see cref="Install" /> download, and return once they are done:
 /// the phone waits. An app says what it is about to do on its screen, then does it from a
 /// timer, so the phone shows the words first. While it reads the list the phone draws
-/// nothing. An install takes seconds: the system shows how far it is on a Button the app
+/// nothing. An install takes a while: the system shows how far it is on a Button the app
 /// names.
 /// </para>
 /// </summary>

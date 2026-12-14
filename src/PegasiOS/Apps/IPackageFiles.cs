@@ -25,8 +25,8 @@ internal interface IPackageFiles
     WasmModule ReadModule(string file);
 
     /// <summary>
-    /// Whether <see cref="ReadModule"/> gives that module without validating it first, which
-    /// takes seconds: a screen that is about to wait says so.
+    /// Whether <see cref="ReadModule"/> gives that module without validating it first: a
+    /// screen that is about to wait for a validation says so.
     /// </summary>
     bool IsValidated(string file);
 }

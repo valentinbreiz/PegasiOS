@@ -41,10 +41,11 @@ internal sealed class PackageManager : IPackageManager
     /// <summary>
     /// How much of an install's time its download is, and its check, in hundredths: what is
     /// left is the write. What an install's progress is made of. Measured in the PinePhone
-    /// virtual machine, where validating the modules is most of an install.
+    /// virtual machine, where the download and the validation of the modules are each about
+    /// half of an install.
     /// </summary>
-    private const int DownloadShare = 15;
-    private const int CheckShare = 80;
+    private const int DownloadShare = 50;
+    private const int CheckShare = 45;
     private const int Whole = 100;
 
     private readonly IFileStore _storage;

@@ -24,8 +24,8 @@ namespace PegasiOS.Shell.Screens;
 /// Task Manager lists, and can end.
 /// <para>
 /// The code of a package that was installed is validated the first time it is read since the
-/// kernel started, which takes seconds: the screen says that the app is opening first, in a
-/// frame of its own.
+/// kernel started, which makes the opening wait: the screen says that the app is opening
+/// first, in a frame of its own.
 /// </para>
 /// <para>
 /// An app whose code stops (a trap, a call the system refused) keeps its last picture, with

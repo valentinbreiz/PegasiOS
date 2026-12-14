@@ -39,7 +39,7 @@ internal sealed class PhoneServices
 
     /// <summary>
     /// Puts the screen on the panel as it is now. The kernel has one loop, which draws
-    /// nothing while a function of the system runs: one that takes seconds calls this to show
+    /// nothing while a function of the system runs: one that takes a while calls this to show
     /// how far it is.
     /// </summary>
     public Action ShowFrame { get; }

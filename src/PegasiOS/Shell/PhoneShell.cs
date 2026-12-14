@@ -27,7 +27,7 @@ namespace PegasiOS.Shell;
 /// per pass and Draw when Update says the picture changed. The shell also keeps the phone's
 /// processes, and counts for each app the time the screen shown takes.
 /// <para>
-/// A function of the system that takes seconds (an install) keeps the loop waiting: it has
+/// A function of the system that takes a while (an install) keeps the loop waiting: it has
 /// the shell put the screen on the panel itself, with <see cref="ShowFrame"/>, to show how
 /// far it is.
 /// </para>
