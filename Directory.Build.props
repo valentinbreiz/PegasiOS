@@ -22,6 +22,16 @@
     <PegasiWacsVersion>0.18.1</PegasiWacsVersion>
   </PropertyGroup>
 
+  <!--
+    The web engine the kernel shows pages with (src/PegasiOS/Web): Meziantou.Framework.WebPlatform,
+    its JavaScript engine and its painter. The three are released together: move them together.
+  -->
+  <PropertyGroup>
+    <PegasiWebPlatformVersion>1.0.27</PegasiWebPlatformVersion>
+    <PegasiWebScriptsVersion>1.0.23</PegasiWebScriptsVersion>
+    <PegasiWebImagingVersion>1.0.26</PegasiWebImagingVersion>
+  </PropertyGroup>
+
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

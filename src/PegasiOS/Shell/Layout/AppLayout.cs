@@ -8,6 +8,7 @@ using Aura.UI.Layout;
 using Aura.UI.Parser;
 using Aura.UI.Touch;
 using PegasiOS.Apps;
+using PegasiOS.Network;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
 
@@ -31,6 +32,9 @@ internal sealed class AppLayout : IAppView
     /// <summary>The text areas of the layout: the screen shows its keyboard while one edits.</summary>
     private readonly List<TextArea> _textAreas = [];
 
+    /// <summary>The fields of the layout on the screen, not in a dialog: the screen shows its keyboard while one edits.</summary>
+    private readonly List<TextField> _fields = [];
+
     /// <summary>The pages of the layout, in the file's order. None for a screen whose elements are always shown.</summary>
     private readonly List<LayoutPage> _pages = [];
 
@@ -41,6 +45,8 @@ internal sealed class AppLayout : IAppView
     private LayoutPage? _shownPage;
 
     private readonly Func<string, Wasm4Console> _loadCartridge;
+
+    private readonly Func<INetwork> _openNetwork;
 
     /// <summary>The layout's file, for a message.</summary>
     public string File { get; }
@@ -53,6 +59,12 @@ internal sealed class AppLayout : IAppView
 
     /// <summary>What the top of the screen says now: the title of the page shown when it has one, the screen's otherwise.</summary>
     public string ShownTitle => _shownPage?.Title ?? Title;
+
+    /// <summary>
+    /// Whether the screen takes the panel but the navigation bar (fullScreen="true"): it then has
+    /// no title, and its elements touch its edges and each other.
+    /// </summary>
+    public bool FullScreen { get; internal set; }
 
     /// <summary>The elements of the screen, top to bottom, for the screen's stack.</summary>
     public List<LayoutNode> Nodes { get; } = [];
@@ -84,11 +96,12 @@ internal sealed class AppLayout : IAppView
     /// <summary>Called with the name the file gives an event (onClick="endTask") when it happens.</summary>
     public Action<string>? Event { get; set; }
 
-    private AppLayout(string file, int contentWidth, Func<string, Wasm4Console> loadCartridge)
+    private AppLayout(string file, int contentWidth, Func<string, Wasm4Console> loadCartridge, Func<INetwork> openNetwork)
     {
         File = file;
         ContentWidth = contentWidth;
         _loadCartridge = loadCartridge;
+        _openNetwork = openNetwork;
     }
 
     /// <summary>Builds the components of a layout file.</summary>
@@ -99,13 +112,17 @@ internal sealed class AppLayout : IAppView
     /// Gives a console with the cartridge of that name in it, for a Wasm4 of the file. It
     /// throws when the app's package has no such cartridge, or may not run one.
     /// </param>
+    /// <param name="openNetwork">
+    /// Gives the network a WebView of the file loads its page with. It throws when the app's
+    /// package may not show a web page.
+    /// </param>
     /// <exception cref="InvalidDataException">
-    /// The file is wrong, or names a cartridge that could not be loaded: the message names the
-    /// file and says why. No component is left behind.
+    /// The file is wrong, or names a cartridge that could not be loaded, or holds a WebView its
+    /// package may not show: the message names the file and says why. No component is left behind.
     /// </exception>
-    public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge)
+    public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge, Func<INetwork> openNetwork)
     {
-        AppLayout layout = new(file, contentWidth, loadCartridge);
+        AppLayout layout = new(file, contentWidth, loadCartridge, openNetwork);
         try
         {
             NanoXMLNode? root;
@@ -206,10 +223,10 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Whether the layout has a text area: its screen then has a keyboard for it.</summary>
-    public bool HasTextArea => _textAreas.Count > 0;
+    /// <summary>Whether the layout has a text area or a field on the screen: its screen then has a keyboard for them.</summary>
+    public bool HasKeyboard => _textAreas.Count > 0 || _fields.Count > 0;
 
-    /// <summary>Whether a text area that is shown takes the keys: the screen shows its keyboard while one does.</summary>
+    /// <summary>Whether a text area or a field that is shown takes the keys: the screen shows its keyboard while one does.</summary>
     public bool IsEditing
     {
         get
@@ -217,6 +234,14 @@ internal sealed class AppLayout : IAppView
             for (int i = 0; i < _textAreas.Count; i++)
             {
                 if (_textAreas[i].IsEditing && _textAreas[i].Visible)
+                {
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                if (_fields[i].IsEditing && _fields[i].Visible)
                 {
                     return true;
                 }
@@ -235,7 +260,10 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Has every text area that takes the keys stop: the screen then hides its keyboard.</summary>
+    /// <summary>
+    /// Has every text area and field that takes the keys stop: the screen then hides its
+    /// keyboard. A field gives back the text it held before: only Enter keeps what was typed.
+    /// </summary>
     /// <returns>True when one did.</returns>
     public bool StopEditing()
     {
@@ -246,6 +274,42 @@ internal sealed class AppLayout : IAppView
             if (area.IsEditing && area.Visible)
             {
                 area.IsEditing = false;
+                stopped = true;
+            }
+        }
+
+        for (int i = 0; i < _fields.Count; i++)
+        {
+            TextField field = _fields[i];
+            if (field.IsEditing && field.Visible)
+            {
+                field.Cancel();
+                stopped = true;
+            }
+        }
+
+        return stopped;
+    }
+
+    /// <summary>
+    /// A finger that goes down elsewhere than on the field that edits and on the keyboard ends
+    /// the editing, as a tap beside an address bar does: the field gives back its text.
+    /// </summary>
+    /// <returns>True when a field stopped.</returns>
+    public bool StopFieldsPressedOutside(int x, int y, Component? keyboard)
+    {
+        if (keyboard is not null && keyboard.Visible && keyboard.IsInside(x, y))
+        {
+            return false;
+        }
+
+        bool stopped = false;
+        for (int i = 0; i < _fields.Count; i++)
+        {
+            TextField field = _fields[i];
+            if (field.IsEditing && field.Visible && !field.IsInside(x, y))
+            {
+                field.Cancel();
                 stopped = true;
             }
         }
@@ -334,6 +398,12 @@ internal sealed class AppLayout : IAppView
         _textAreas.Add(area);
     }
 
+    /// <summary>Takes a field the loader put on the screen, once it is a component of the layout.</summary>
+    internal void AddField(TextField field)
+    {
+        _fields.Add(field);
+    }
+
     /// <summary>Takes a component the loader created and something else places: the row of a card.</summary>
     internal void AddPlacedComponent(Component component)
     {
@@ -361,6 +431,20 @@ internal sealed class AppLayout : IAppView
         if (!_elements.TryAdd(element.Id, element))
         {
             throw Error($"two elements have the id '{element.Id}'.");
+        }
+    }
+
+    /// <summary>The network a WebView of the layout loads its page with.</summary>
+    /// <exception cref="InvalidDataException">The package may not show a web page.</exception>
+    internal INetwork OpenNetwork()
+    {
+        try
+        {
+            return _openNetwork();
+        }
+        catch (InvalidDataException ex)
+        {
+            throw Error($"a <WebView> was not made: {ex.Message}");
         }
     }
 

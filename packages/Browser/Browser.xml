@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Browser's screen, the whole panel but the navigation bar. At the top, the bar a browser
+     has: Reload on the left, then the address, which a tap edits with the keyboard. Under it,
+     the page, which the system loads, runs and paints. Program.cs opens what is typed and keeps
+     the bar on the page's address. -->
+<Screen title="Browser" fullScreen="true">
+  <Stack orientation="horizontal" spacing="8" padding="12">
+    <Button icon="refresh" onClick="reload" />
+    <TextField id="address" hint="Search or type an address" onSubmit="go" />
+  </Stack>
+  <WebView id="page" address="https://www.google.com/" onChange="moved" />
+</Screen>

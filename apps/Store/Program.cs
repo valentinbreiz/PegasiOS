@@ -533,6 +533,8 @@ internal static class Program
                 return "the phone's apps";
             case "wasm4":
                 return "a game console";
+            case "web":
+                return "web pages, over the network";
             default:
                 return name;
         }

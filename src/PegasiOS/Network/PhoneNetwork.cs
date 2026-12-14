@@ -22,9 +22,11 @@ namespace PegasiOS.Network;
 /// and that names the host: a server that does not is not listened to.
 /// </para>
 /// <para>
-/// The kernel has one loop, and a download runs on it: the phone waits until the answer is
-/// whole, or until the server has been silent for <see cref="s_timeout"/>. The answer comes
-/// a part at a time, and the caller is told of each.
+/// A download runs on the thread that asks for it, which waits until the answer is whole, or
+/// until the server has been silent for <see cref="s_timeout"/>: the shell's loop for a
+/// package, a page's download thread for what the page loads. The answer comes a part at a
+/// time, and the caller is told of each. Two threads may download at once; the address is
+/// asked for, or set by hand, by one thread at a time.
 /// </para>
 /// </summary>
 internal sealed class PhoneNetwork : INetwork
@@ -36,6 +38,9 @@ internal sealed class PhoneNetwork : INetwork
 
     /// <summary>How long a server may stay silent before a download fails.</summary>
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Taken while the device's address is asked for, set or read.</summary>
+    private readonly object _gate = new();
 
     /// <summary>Whether the phone asked a DHCP server for an address since it started.</summary>
     private bool _asked;
@@ -51,17 +56,27 @@ internal sealed class PhoneNetwork : INetwork
             return DownloadResult.NoNetwork;
         }
 
-        // TLS 1.3 and 1.2: the library offers 1.2 alone unless told.
-        HttpClient client = new()
-        {
-            Timeout = s_timeout,
-            SslProtocols = SslProtocols.None
-        };
+        HttpClient client = CreateClient();
         client.DefaultRequestHeaders.Add("User-Agent", UserAgent);
 
         DownloadResult result = Get(client, url, maxBytes, progress, out body);
         client.Dispose();
         return result;
+    }
+
+    public HttpClient? OpenClient()
+    {
+        return Connect() ? CreateClient() : null;
+    }
+
+    private static HttpClient CreateClient()
+    {
+        // TLS 1.3 and 1.2: the library offers 1.2 alone unless told.
+        return new HttpClient
+        {
+            Timeout = s_timeout,
+            SslProtocols = SslProtocols.None
+        };
     }
 
     public NetworkConfiguration ReadConfiguration()
@@ -71,15 +86,20 @@ internal sealed class PhoneNetwork : INetwork
             return new NetworkConfiguration();
         }
 
-        // A download asks for an address each time the phone has none. Reading asks once: a
-        // screen that shows how the network is set does not wait again for a server that
-        // did not answer.
-        if (!_asked)
+        IPConfig? config;
+        lock (_gate)
         {
-            Connect();
+            // A download asks for an address each time the phone has none. Reading asks once: a
+            // screen that shows how the network is set does not wait again for a server that
+            // did not answer.
+            if (!_asked)
+            {
+                Connect();
+            }
+
+            config = NetworkManager.Primary.IPConfig;
         }
 
-        IPConfig? config = NetworkManager.Primary.IPConfig;
         IReadOnlyList<Address> servers = DnsConfig.Nameservers;
         return new NetworkConfiguration
         {
@@ -95,6 +115,14 @@ internal sealed class PhoneNetwork : INetwork
     }
 
     public void UseAddress(AddressSettings address)
+    {
+        lock (_gate)
+        {
+            UseAddressLocked(address);
+        }
+    }
+
+    private void UseAddressLocked(AddressSettings address)
     {
         if (NetworkManager.DeviceCount == 0)
         {
@@ -166,10 +194,19 @@ internal sealed class PhoneNetwork : INetwork
 
     /// <summary>
     /// Gives the network device an address, the first time: the whole DHCP exchange, which
-    /// waits five seconds for each answer.
+    /// waits five seconds for each answer. A second thread that needs the network meanwhile
+    /// waits for the first one's answer.
     /// </summary>
     /// <returns>False when the phone has no network device, or no server gave it an address.</returns>
     private bool Connect()
+    {
+        lock (_gate)
+        {
+            return ConnectLocked();
+        }
+    }
+
+    private bool ConnectLocked()
     {
         if (NetworkManager.DeviceCount == 0)
         {

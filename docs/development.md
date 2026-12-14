@@ -53,6 +53,7 @@ The shell and the apps write what they do on the serial line (`[PegasiOS] screen
 | `src/PegasiOS/Storage/`, `Processes/`, `Hardware/` | the phone's volume, its processes, and what the kernel found of the machine |
 | `src/PegasiOS/Packages/`, `Network/` | the phone's packages and the repository more come from, and what downloads |
 | `src/PegasiOS/Wasm/`, `Wasm4/` | the WebAssembly engine, and the WASM-4 console |
+| `src/PegasiOS/Web/` | the web engine's page, the thread it runs on and what it downloads with, which a `WebView` shows |
 | `src/PegasiOS/Resources/` | the wallpaper, the skin, the font and the built packages of the apps the phone comes with, which the kernel embeds |
 | `packages/` | the built packages of the other apps, which the Store installs once they are published |
 | `src/PegasiOS.WasmValidator/` | validates a module with the kernel's engine, where the kernel is built |

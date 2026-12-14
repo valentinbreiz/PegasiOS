@@ -6,7 +6,7 @@ The shell is what the phone shows on its 720x1440 panel: a status bar, a navigat
 
 The shell is built on [Aura.UI](https://github.com/aura-systems/Aura.UI), the UI kit of Aura Operating System: a library with a repository of its own, which other Cosmos kernels can reference too. The touch components (the buttons, the lists, the bars of commands, the dialogs, the keyboard) are the kit's, and the shell adds the phone's own: the two bars, the tiles, the gamepad. All are drawn from a skin in the kit's format: see [The skin](#the-skin).
 
-They are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a dialog's field or a text.
+They are made for a finger: a list follows it and goes on a little after it lifts, a bar of commands is at the bottom of the screen, a dialog asks before anything is deleted, and a keyboard on the screen types in a field or a text. A button can show a glyph in place of a word: Back and Home on the navigation bar, Reload beside the Browser's address. An app's screen can take the whole panel but the navigation bar, and the status bar is hidden while it is shown.
 
 Their text is in [Open Sans](https://github.com/googlefonts/opensans), drawn with soft edges by Cosmos's TrueType rasterizer, at the size and in the lines of the bitmap font the screens were laid out with.
 

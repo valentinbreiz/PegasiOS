@@ -427,8 +427,8 @@ def frames():
             Frame("check.swatch.on", Picture(40, 40, (WHITE, outline(box(0, 0, 40, 40, 14.5), 5))), 19, 19, 19, 19),
             Frame("check.swatch.pressed", Picture(40, 40, (DIM, outline(box(0, 0, 40, 40, 14.5), 5))), 19, 19, 19, 19),
         ]),
-        ("NavigationButton: what lights up under the finger, and the two glyphs", [
-            Frame("button.navigation.pressed", rounded(SURFACE_PRESSED, 36, 16), 17, 17, 17, 17),
+        ("GlyphButton: what lights up under the finger, and the navigation bar's two glyphs", [
+            Frame("button.glyph.pressed", rounded(SURFACE_PRESSED, 36, 16), 17, 17, 17, 17),
             Frame("button.navigation.back", Picture(20, 26, (WHITE, back)), place=("center", "center")),
             Frame("button.navigation.back.disabled", Picture(20, 26, (OFF, back)), place=("center", "center")),
             Frame("button.navigation.home", Picture(96, 8, (WHITE, box(0, 0, 96, 8, 4))), place=("center", "center")),
@@ -452,11 +452,13 @@ def frames():
             Frame("list.mask", Picture(40, 40, (BACKGROUND, outside(box(0, 0, 40, 40, 18.5)))), 19, 19, 19, 19, corners_only=True),
         ]),
         ("CommandBar: the picture of a command, by the name a layout gives it", command_glyphs()),
-        ("Dialog: its card, its second button, the field a name is typed in and the mark where the next character goes", [
+        ("Dialog and TextField: the dialog's card, its second button, the field while it edits and at rest, its selected text and the mark where the next character goes", [
             Frame("window.dialog", rounded(SURFACE, 56, 26), 27, 27, 27, 27),
             Frame("button.quiet.normal", rounded(SURFACE_PRESSED, 36, 16), 17, 17, 17, 17),
             Frame("button.quiet.pressed", rounded(QUIET_PRESSED, 36, 16), 17, 17, 17, 17),
             Frame("input.normal", Picture(28, 28, (ACCENT, box(0, 0, 28, 28, 12.5)), (BACKGROUND, box(2, 2, 24, 24, 10.5))), 13, 13, 13, 13),
+            Frame("input.idle", Picture(28, 28, (SURFACE, box(0, 0, 28, 28, 12.5))), 13, 13, 13, 13),
+            Frame("input.selection", Picture(12, 12, (ACCENT, box(0, 0, 12, 12, 4.5))), 5, 5, 5, 5),
             Frame("cursor.caret", Picture(3, 4, (WHITE, box(0, 0, 3, 4)))),
         ]),
         ("TouchKeyboard: a key, the one under the finger, a key that types no character, and what those show", [

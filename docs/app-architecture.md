@@ -37,7 +37,7 @@ flowchart TB
         screen["AppScreen<br/>the app on the screen"]
         layout["AppLayout<br/>the UI kit's touch components"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
-        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
+        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4, web,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -75,6 +75,7 @@ flowchart TB
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
+| `src/PegasiOS/Web/` | the web page a `WebView` of a layout shows (`WebPage.cs`, over Meziantou.Framework.WebPlatform), the thread it runs on (`PageThread.cs`), and what it downloads with (`PhoneDocumentLoader.cs`) |
 | `../Aura.UI/src/Aura.UI/Touch/` | the touch components a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
 
@@ -205,10 +206,11 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; reading and writing a text file, in the app's memory or in a TextArea; opening a file in the app that opens its kind; setting up a blank disk | an app whose manifest names it |
 | `packages` | the apps the online repository offers and the ones the phone has; installing one from the repository, removing one, opening one | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
+| `web` | a `WebView` in the app's layout, a page the system downloads, runs and paints. It has no function, so it is not in `pegasi.wit`: the app drives the page as an element | an app whose manifest names it |
 
 ## Calling the code
 
-The kernel has one loop, and everything runs in it. On each pass the shell lets the screen shown take the finger and the keys, then gives it its turn, then draws if something changed.
+The kernel has one loop, on a thread of its own, and everything an app does runs in it. On each pass the shell lets the screen shown take the finger and the keys, then gives it its turn, then draws if something changed. A web page is the exception: see [A web page](#a-web-page).
 
 A tap on a button of an app goes this way:
 
@@ -243,9 +245,11 @@ A `Dialog` of a layout has no place among the screen's elements. The app's code 
 
 The keyboard on the screen types as a keyboard on the dock does. A tap on a key queues a key where the UI kit keeps the keys of the kernel's keyboards, and the field reads it there, so a field does not know which keyboard typed.
 
-A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again.
+A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again. A `TextField` on the screen does the same from a tap on it, its text selected; Enter keeps what was typed and raises its `onSubmit`, and Back, or a finger that goes down elsewhere than on the field and the keys, gives back the text it held.
 
-Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
+A `Screen` with `fullScreen="true"` takes the status bar's place too: the shell hides that bar while the screen is shown, and the screen has no title and no margins, so its elements touch its edges and each other. The Browser's page goes that way from under its address bar down to the navigation bar, which stays.
+
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` or a `TextField` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
 
 ## Within bounds
 
@@ -277,7 +281,7 @@ A stopped app is never called again. Its screen keeps its last picture with `Sto
 
 Every app whose module is loaded is a process, and so is the shell. `ProcessTable` lists them: the shell first, then the others in the order they started. A cartridge has no process of its own: it runs inside a call of its app, and its time is the app's.
 
-They all run on the one loop, which tells the table where its time went. What a pass spends in the screen shown (its components, its app's code, the drawing of its screen) is that app's. The rest of the pass is the shell's. The time the loop waits is nobody's.
+They all run on the one loop, which tells the table where its time went. What a pass spends in the screen shown (its components, its app's code, the drawing of its screen) is that app's. The rest of the pass is the shell's. The time the loop waits is nobody's. A web page's threads are not in the table: while a page works, the scheduler shares the processor between them and the loop, so a pass lasts longer and the app shown, or the shell, is charged for time the page took.
 
 The `processes` interface reads that table and does two things to a process: end it and show it. The shell cannot be ended. An app that asks for its own end is running at that moment, and a module cannot be dropped under its own code: it goes once the call returns.
 
@@ -498,6 +502,22 @@ A cartridge that traps, or that hands the console an address outside its memory,
 A cartridge has no budget: it runs in the engine's fastest interpreter, which counts nothing ([The engine](#the-engine)). One that never returns from a frame, or from its start, holds the phone: the kernel has one loop, and nothing else runs until the phone is started again. An app's own code still has its budget, and the frames a call may run are still six. In the interpreter that counts, panelpon4's game ran at 21 frames a second in the virtual machine, about a third of its speed; it runs at 58 in the register interpreter ([The engine](#the-engine) has the measures).
 
 What a cartridge traces goes to the log after the app's name. A finger on the console's screen is the cartridge's pointer. The console has no sound yet, and what a cartridge saves is lost when its app ends.
+
+## A web page
+
+A `WebView` of a layout shows a page that [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework) loads, runs and paints in the kernel (`src/PegasiOS/Web/`). The page does not run in the loop: one of Google's scripts runs for seconds, and its page takes more than one to paint. Three threads share the processor:
+
+| Thread | What it does |
+|---|---|
+| The loop's | the shell and the apps, as everywhere. The `WebView` hands the page the finger and the keys, and puts on the screen the last picture the page painted |
+| The page's | runs the page's tasks and timers, takes what the loop handed it between two of them, and paints the page again when it changed, once a second at most while it is busy |
+| The downloads' | makes the page's downloads one after the other with Cosmos's HTTP client, and hands each to the engine, which queues the task that takes it |
+
+They meet in `PageThread` alone, under its lock. The finger and the keys wait in a queue until the page's thread takes them, a picture waits in a slot until the loop takes it, and three pictures go round, so neither side waits for the other to finish with one. The page stops running half a second after its view was last shown, when its app is behind another one, and goes on once it is shown again.
+
+The loop could not stay on the kernel's own thread. That one is the scheduler's idle thread, which runs only when no other thread is ready: the loop would have had no turn for as long as the page worked. It takes a thread of its own when the kernel starts, and the scheduler shares the processor between it and the page's threads by turns of 10 ms, the loop first when it wakes, since it sleeps more than it works.
+
+The collector holds the whole phone while it runs, with interrupts masked. The finger's moves that come meanwhile wait in the 32 buffers of the input device, about 200 ms of a moving finger, and the ones after are lost. With Google's page in memory a collection takes half a second. So while a screen with a page is shown, the loop no longer asks for one every two seconds, as it does elsewhere, but only once free memory falls under a quarter of the whole. It does not wait for the collector's own last resort, which comes only when no memory is left: an allocation outside the collector's heap, a thread's stack or a driver's buffer, would fail before it.
 
 ## The engine
 

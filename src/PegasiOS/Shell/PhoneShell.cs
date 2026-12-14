@@ -87,6 +87,9 @@ internal sealed class PhoneShell
     /// </summary>
     public PhoneServices Services { get; }
 
+    /// <summary>Whether the screen shown shows a web page, whose heap makes a collection long.</summary>
+    public bool ShowsWebPage => Current.ShowsWebPage;
+
     private Screen Current => _history[_history.Count - 1];
 
     /// <summary>The phone's settings, which the shell takes at the end of each pass they changed in.</summary>
@@ -234,6 +237,7 @@ internal sealed class PhoneShell
         shown.Update();
         Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
         _navigationBar.Update();
+        ShowStatusBar();
 
         // Keys no component of this screen read are dropped: no later frame would want them.
         while (KeyboardInput.TryGetKey(out _))
@@ -276,9 +280,10 @@ internal sealed class PhoneShell
             }
         }
 
-        // Not a short-circuit: each call marks its container.
+        // Not a short-circuit: each call marks its container. A hidden bar is not drawn, so it
+        // would stay changed for good: it does not count.
         bool changed = !_drawn;
-        changed |= _statusBar.RefreshDirty();
+        changed |= _statusBar.Visible && _statusBar.RefreshDirty();
         changed |= Current.RefreshDirty();
         changed |= _navigationBar.RefreshDirty();
 
@@ -313,8 +318,8 @@ internal sealed class PhoneShell
     /// </summary>
     public void ShowFrame()
     {
-        // Not a short-circuit: each call marks its container.
-        bool changed = _statusBar.RefreshDirty();
+        // Not a short-circuit: each call marks its container, but a hidden bar's.
+        bool changed = _statusBar.Visible && _statusBar.RefreshDirty();
         changed |= Current.RefreshDirty();
         changed |= _navigationBar.RefreshDirty();
         if (changed)
@@ -413,10 +418,27 @@ internal sealed class PhoneShell
         screen.Shown();
         screen.MarkDirty();
         _navigationBar.CanGoBack = _history.Count > 1;
+        ShowStatusBar();
 
         Log.WriteString("[PegasiOS] screen ");
         Log.WriteString(screen.Name);
         Log.WriteString("\n");
+    }
+
+    /// <summary>The status bar is on the panel unless the screen shown takes its place.</summary>
+    private void ShowStatusBar()
+    {
+        bool shown = !Current.IsFullScreen;
+        if (_statusBar.Visible != shown)
+        {
+            // A bar shown again is drawn again. A hidden one is not drawn, so it is not marked:
+            // nothing would clean the mark, and every pass would draw the frame again.
+            _statusBar.Visible = shown;
+            if (shown)
+            {
+                _statusBar.MarkDirty();
+            }
+        }
     }
 
     /// <summary>Escape is Back, for a keyboard on the dock. The other keys go to the components.</summary>

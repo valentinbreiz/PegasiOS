@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package name="Browser" displayName="Browser" version="1.0.0" author="PegasiOS"
+         description="Web pages, which the system downloads, runs and paints: Google when it opens, and any address you give it."
+         main="main.wasm" layout="Browser.xml">
+  <Uses interface="web" />
+</Package>
