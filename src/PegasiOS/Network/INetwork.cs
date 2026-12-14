@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using Cosmos.Network.Http;
 using PegasiOS.Settings;
 
 namespace PegasiOS.Network;
@@ -24,6 +25,13 @@ internal interface INetwork
     /// </param>
     /// <param name="body">Takes what was downloaded. Empty unless the answer is <see cref="DownloadResult.Done"/>.</param>
     DownloadResult Download(string url, int maxBytes, Action<int, int>? progress, out byte[] body);
+
+    /// <summary>
+    /// A client for requests of every kind, with the phone's TLS: what a web page is loaded
+    /// with. The phone takes an address first when it has none. Null when it has no network.
+    /// The caller disposes of it.
+    /// </summary>
+    HttpClient? OpenClient();
 
     /// <summary>
     /// How the network is set now. The first time, when nothing was downloaded before, the

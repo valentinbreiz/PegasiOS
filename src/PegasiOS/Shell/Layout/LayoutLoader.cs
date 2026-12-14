@@ -9,6 +9,7 @@ using Aura.UI.Layout;
 using Aura.UI.Parser;
 using Aura.UI.Skin;
 using Aura.UI.Touch;
+using PegasiOS.Network;
 using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Layout.Elements;
 using PegasiOS.Wasm4;
@@ -57,6 +58,9 @@ namespace PegasiOS.Shell.Layout;
 /// most the screen has room for by default). It is centered.</item>
 /// <item>GamePad, four directions and two action buttons the app reads: id, a and b (what the two
 /// action buttons say, "A" and "B" by default).</item>
+/// <item>WebView, a web page the system downloads, runs and paints: id, address (the page opened
+/// first). A finger taps it and drags it to scroll it. It takes the height the screen has left.
+/// Its package asks for it with the "web" interface.</item>
 /// </list>
 /// An element or an attribute it does not know is an error that names it, as a mistyped one would be.
 /// </summary>
@@ -204,6 +208,8 @@ internal static class LayoutLoader
                 return BuildWasm4(element, layout);
             case "GamePad":
                 return BuildGamePad(element, layout);
+            case "WebView":
+                return BuildWebView(element, layout);
             default:
                 throw layout.Error($"unknown element <{element.Name}>.");
         }
@@ -602,6 +608,34 @@ internal static class LayoutLoader
         if (id is not null)
         {
             layout.Register(new Wasm4Element(id, view, console));
+        }
+
+        return node;
+    }
+
+    private static ControlNode BuildWebView(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "id", "address");
+        foreach (NanoXMLNode inner in element.SubNodes)
+        {
+            throw layout.Error($"<{inner.Name}> cannot be in a <WebView>: a WebView holds nothing.");
+        }
+
+        string address = Attribute(element, "address") ?? throw layout.Error("<WebView> has no address.");
+
+        // The network first: a package that may not show a page leaves no component behind.
+        INetwork network = layout.OpenNetwork();
+
+        // It takes the height the screen has left, which the screen's layout gives it.
+        WebView view = new(0, 0, layout.ContentWidth, 0, network, address);
+        ControlNode node = layout.AddComponent(view);
+        node.HorizontalAlignment = Alignment.Stretch;
+        node.Height = LayoutNode.Star;
+
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new WebViewElement(id, view));
         }
 
         return node;

@@ -10,6 +10,7 @@ using Aura.UI.Touch;
 using Cosmos.Kernel.System.Diagnostics;
 using PegasiOS.Apps;
 using PegasiOS.Apps.Interfaces;
+using PegasiOS.Network;
 using PegasiOS.Shell.Layout;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
@@ -383,7 +384,7 @@ internal sealed class AppScreen : Screen
         AppLayout? layout = null;
         try
         {
-            layout = AppLayout.Parse(Package.Layout, Package.ReadLayout(), ContentWidth, LoadCartridge);
+            layout = AppLayout.Parse(Package.Layout, Package.ReadLayout(), ContentWidth, LoadCartridge, OpenNetwork);
 
             // The code of an installed package is validated here, the first time it is read.
             bool validated = Package.IsValidated;
@@ -477,6 +478,21 @@ internal sealed class AppScreen : Screen
 
             Stop("Not loaded: ", ex.Message);
         }
+    }
+
+    /// <summary>
+    /// The network for a WebView of the layout, which loads its page with it. The package asks
+    /// for it as for anything beyond its own elements: with the "web" interface.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The package does not ask for the interface.</exception>
+    private INetwork OpenNetwork()
+    {
+        if (!Package.Uses(WebInterface.Name))
+        {
+            throw new InvalidDataException($"the package does not use the interface '{WebInterface.Name}'.");
+        }
+
+        return Shell.Services.Network;
     }
 
     /// <summary>

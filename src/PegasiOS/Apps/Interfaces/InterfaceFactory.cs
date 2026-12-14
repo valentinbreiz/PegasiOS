@@ -44,6 +44,8 @@ internal static class InterfaceFactory
                 return PackagesInterface.Create(services.Packages, writer, element, services.ShowFrame);
             case Wasm4Interface.Name:
                 return Wasm4Interface.Create(element);
+            case WebInterface.Name:
+                return WebInterface.Create();
             default:
                 throw new InvalidDataException($"The system has no interface named '{name}'.");
         }

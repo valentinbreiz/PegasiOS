@@ -37,7 +37,7 @@ flowchart TB
         screen["AppScreen<br/>the app on the screen"]
         layout["AppLayout<br/>the UI kit's touch components"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
-        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
+        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4, web,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -75,6 +75,7 @@ flowchart TB
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
+| `src/PegasiOS/Web/` | the web page a `WebView` of a layout shows (`WebPage.cs`, over Meziantou.Framework.WebPlatform), and what it downloads with (`PhoneDocumentLoader.cs`) |
 | `../Aura.UI/src/Aura.UI/Touch/` | the touch components a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
 
@@ -205,6 +206,7 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; reading and writing a text file, in the app's memory or in a TextArea; opening a file in the app that opens its kind; setting up a blank disk | an app whose manifest names it |
 | `packages` | the apps the online repository offers and the ones the phone has; installing one from the repository, removing one, opening one | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
+| `web` | a `WebView` in the app's layout, a page the system downloads, runs and paints. It has no function, so it is not in `pegasi.wit`: the app drives the page as an element | an app whose manifest names it |
 
 ## Calling the code
 

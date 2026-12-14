@@ -51,17 +51,27 @@ internal sealed class PhoneNetwork : INetwork
             return DownloadResult.NoNetwork;
         }
 
-        // TLS 1.3 and 1.2: the library offers 1.2 alone unless told.
-        HttpClient client = new()
-        {
-            Timeout = s_timeout,
-            SslProtocols = SslProtocols.None
-        };
+        HttpClient client = CreateClient();
         client.DefaultRequestHeaders.Add("User-Agent", UserAgent);
 
         DownloadResult result = Get(client, url, maxBytes, progress, out body);
         client.Dispose();
         return result;
+    }
+
+    public HttpClient? OpenClient()
+    {
+        return Connect() ? CreateClient() : null;
+    }
+
+    private static HttpClient CreateClient()
+    {
+        // TLS 1.3 and 1.2: the library offers 1.2 alone unless told.
+        return new HttpClient
+        {
+            Timeout = s_timeout,
+            SslProtocols = SslProtocols.None
+        };
     }
 
     public NetworkConfiguration ReadConfiguration()

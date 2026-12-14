@@ -35,6 +35,15 @@
     <PackageReference Include="Cosmos.Network.Http" Version="3.0.0" />
   </ItemGroup>
 
+  <!-- What a web page is loaded, run and painted with (src/PegasiOS/Web): HTML, CSS, the DOM and
+       JavaScript in C#, from nuget.org. Its JavaScript engine compiles nothing at run time when
+       DynamicCodeSupport is false: it interprets its bytecode. -->
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Framework.WebPlatform" Version="$(PegasiWebPlatformVersion)" />
+    <PackageReference Include="Meziantou.Framework.WebPlatform.JavaScript" Version="$(PegasiWebScriptsVersion)" />
+    <PackageReference Include="Meziantou.Framework.WebPlatform.Imaging" Version="$(PegasiWebImagingVersion)" />
+  </ItemGroup>
+
   <!-- Every embedded file named *.wasm is validated here, on the machine that builds, by the
        kernel's own engine (src/PegasiOS.WasmValidator compiles src/PegasiOS/Wasm for it). A
        module that is not valid stops the build. So the kernel loads such a file without

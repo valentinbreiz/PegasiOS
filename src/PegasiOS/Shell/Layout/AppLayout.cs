@@ -8,6 +8,7 @@ using Aura.UI.Layout;
 using Aura.UI.Parser;
 using Aura.UI.Touch;
 using PegasiOS.Apps;
+using PegasiOS.Network;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
 
@@ -41,6 +42,8 @@ internal sealed class AppLayout : IAppView
     private LayoutPage? _shownPage;
 
     private readonly Func<string, Wasm4Console> _loadCartridge;
+
+    private readonly Func<INetwork> _openNetwork;
 
     /// <summary>The layout's file, for a message.</summary>
     public string File { get; }
@@ -84,11 +87,12 @@ internal sealed class AppLayout : IAppView
     /// <summary>Called with the name the file gives an event (onClick="endTask") when it happens.</summary>
     public Action<string>? Event { get; set; }
 
-    private AppLayout(string file, int contentWidth, Func<string, Wasm4Console> loadCartridge)
+    private AppLayout(string file, int contentWidth, Func<string, Wasm4Console> loadCartridge, Func<INetwork> openNetwork)
     {
         File = file;
         ContentWidth = contentWidth;
         _loadCartridge = loadCartridge;
+        _openNetwork = openNetwork;
     }
 
     /// <summary>Builds the components of a layout file.</summary>
@@ -99,13 +103,17 @@ internal sealed class AppLayout : IAppView
     /// Gives a console with the cartridge of that name in it, for a Wasm4 of the file. It
     /// throws when the app's package has no such cartridge, or may not run one.
     /// </param>
+    /// <param name="openNetwork">
+    /// Gives the network a WebView of the file loads its page with. It throws when the app's
+    /// package may not show a web page.
+    /// </param>
     /// <exception cref="InvalidDataException">
-    /// The file is wrong, or names a cartridge that could not be loaded: the message names the
-    /// file and says why. No component is left behind.
+    /// The file is wrong, or names a cartridge that could not be loaded, or holds a WebView its
+    /// package may not show: the message names the file and says why. No component is left behind.
     /// </exception>
-    public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge)
+    public static AppLayout Parse(string file, string xml, int contentWidth, Func<string, Wasm4Console> loadCartridge, Func<INetwork> openNetwork)
     {
-        AppLayout layout = new(file, contentWidth, loadCartridge);
+        AppLayout layout = new(file, contentWidth, loadCartridge, openNetwork);
         try
         {
             NanoXMLNode? root;
@@ -361,6 +369,20 @@ internal sealed class AppLayout : IAppView
         if (!_elements.TryAdd(element.Id, element))
         {
             throw Error($"two elements have the id '{element.Id}'.");
+        }
+    }
+
+    /// <summary>The network a WebView of the layout loads its page with.</summary>
+    /// <exception cref="InvalidDataException">The package may not show a web page.</exception>
+    internal INetwork OpenNetwork()
+    {
+        try
+        {
+            return _openNetwork();
+        }
+        catch (InvalidDataException ex)
+        {
+            throw Error($"a <WebView> was not made: {ex.Message}");
         }
     }
 

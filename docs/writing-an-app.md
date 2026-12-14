@@ -273,6 +273,7 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
 | `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
 | `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
+| `WebView`, a web page, which takes the height the screen has left | `id`, `address` (the page opened first) | | `SetText`, which opens an address, `GetText`, the address shown |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
@@ -459,6 +460,15 @@ The system runs the cartridge, and only when the code says so. `RunFrames(frames
 - The buttons are `Wasm4Buttons`: `X`, `Z`, `Left`, `Right`, `Up`, `Down`. The gamepad gives `PadButtons`, with `A` and `B` for its two action buttons: the code says which is which.
 - A cartridge that stops, or takes more than 3,333,333 instructions over a frame, stops the app. What it traces goes to the log, after the app's name.
 
+## A web page
+
+An app can show a web page: the system downloads it, runs its scripts and paints it, with [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework), an engine of HTML, CSS and JavaScript in C# that the kernel carries. What it takes:
+
+- A `WebView` in the layout, with the address it opens first: `<WebView id="page" address="https://www.google.com/" />`. It takes the height the screen has left.
+- `<Uses interface="web" />` in the manifest. The interface has no function: asking for it is what lets the app's screen reach the network through a page, and the Store says so before it installs the app.
+
+The page needs nothing of the code once it is open. A finger taps it and drags it to scroll it, and once it was tapped, a keyboard plugged into the phone types in what has its focus. `SetText(address)` opens another page and `GetText()` gives the address shown, after its redirects. The page is laid out for a phone 336 pixels wide, two of the panel's pixels to one of the page's, and runs 40 ms on each pass of the phone's loop at most, so the phone answers while a page loads.
+
 ## The system's interfaces
 
 Everything an app does outside its own code goes through the classes of `PegasiOS.Sdk`. `App` and `Element` are every app's. Each of the others stands for an interface of the system, which the manifest has to ask for:
@@ -466,7 +476,7 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 | Class | `Uses interface` | What it gives |
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)`, `Leave()` |
-| `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
+| `Element` | none for what the system draws; `wasm4` for `RunFrames`; `web` for a `WebView` | [The screen](#the-screen) lists what each element has |
 | `Phone` | `system` | `Uptime`, milliseconds since the phone started, `Time`, the date and the time, what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel`, and `Network`, how the phone's network is set now |
 | `Settings` | `settings` | the phone's settings: `Accents`, `Current`, `Address`, `Kept`, and `SetAccent(index)`, `SetAccentTiles(on)`, `SetWallpaper(shown)`, `SetTimeOffset(minutes)`, `SetClock24(on)`, `SetAutomaticAddress()` and `SetManualAddress(address, subnetMask, gateway, dnsServer)` |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
@@ -628,9 +638,9 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 ## Not there yet
 
-- The keyboard on the screen anywhere but in a dialog's field and a `TextArea`.
+- The keyboard on the screen anywhere but in a dialog's field and a `TextArea`: a `WebView` takes the keys of a keyboard plugged into the phone only.
 - Bytes: `Storage` reads and writes texts of 64 KiB at most, and no picture or other file of bytes.
-- The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and gives an app nothing else of it. An app opens no connection.
+- The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and loads the pages of a `WebView` for the app that has `web`. An app opens no connection itself.
 - Work while another screen is shown: an app that is not on the screen waits.
 
 ## Summary
