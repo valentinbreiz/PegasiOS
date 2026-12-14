@@ -20,7 +20,7 @@ namespace PegasiOS.Apps.Interfaces;
 /// request, not a mistake of the app: the app goes on.
 /// </para>
 /// <para>
-/// An install takes seconds, and the phone waits in the app's call. The app names a button
+/// An install takes a while, and the phone waits in the app's call. The app names a button
 /// of its layout, which the system fills as the install goes (<see cref="InstallProgress"/>).
 /// </para>
 /// </summary>

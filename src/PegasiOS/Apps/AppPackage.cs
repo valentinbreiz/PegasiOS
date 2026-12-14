@@ -73,7 +73,7 @@ internal sealed class AppPackage
 
     /// <summary>
     /// Whether the app's code is read without a wait: false for a module the kernel has yet
-    /// to validate, which takes seconds.
+    /// to validate.
     /// </summary>
     public bool IsValidated => _files.IsValidated(Main);
 

@@ -109,7 +109,7 @@ When the phone starts, the kernel reads the manifest of each package of its imag
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
 1. It builds the layout: the components, and an element for each `id`. A component is one of the UI kit's touch components (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
-2. It reads the module: from the image, or from the installed package's file, which the kernel holds in its memory. The module of an installed package is validated here the first time, which takes seconds: the screen says `Opening Files...` in a frame of its own first.
+2. It reads the module: from the image, or from the installed package's file, which the kernel holds in its memory. The module of an installed package is validated here the first time, which makes the opening wait (136 and 151 ms for panelpon4's app module in the virtual machine, against 1,032 and 2,070 ms with WACS 0.16): the screen says `Opening Files...` in a frame of its own first.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
 5. It calls `cm32p2_initialize`, where the module's runtime sets itself up.
@@ -439,13 +439,13 @@ What the progress is made of:
 
 | Part of an install | Hundredths | What moves it |
 |---|---|---|
-| The download | 15 | the bytes received, of the bytes the server said: the HTTP library hands a body over four kilobytes at a time |
-| The check | 80 | the instructions of the functions the engine has validated, of those of every module of the package |
+| The download | 50 | the bytes received, of the bytes the server said: the HTTP library hands a body over four kilobytes at a time |
+| The check | 45 | the bytes of the modules the engine has validated, of those of every module of the package |
 | The write | 5 | nothing: it is done in one step |
 
-The shares are what each part takes of an install in the virtual machine, where validating the code is nearly all of it.
+The shares are what each part takes of an install in the virtual machine, over five installs (Files, Cosmic Inw4ders and the Task Manager once, panelpon4 twice): downloaded in 269 to 391 ms, checked in 193 to 354 ms, written in 17 to 65 ms.
 
-The engine does not say how far a validation is. WACS validates with FluentValidation, which asks a selector before each rule whether the rule runs. For an install, the kernel gives it a selector of its own (`WacsValidationWatcher`), which answers what FluentValidation's own selector answers and notes which function the rules are at. The rules that run are the same.
+The engine does not say how far a validation is: WACS validates with rules of its own, which say nothing until a module is done. So the check moves a module at a time. Those checks took 193 to 354 ms, where WACS 0.16, which said which function it was at, took 2.0 to 5.5 s for the same packages: a frame of the install comes a quarter of a second at least after the one before, so a finer measure would show one frame more at most.
 
 An app that asks for `packages` can install and remove apps without a word: the Store asks in a dialog, and nothing makes another app ask. The dialog the Store shows before an install names it, as it names every interface a package asks for.
 
@@ -502,16 +502,18 @@ What a cartridge traces goes to the log after the app's name. A finger on the co
 
 The kernel names two interfaces, `IWasmEngine` and `IWasmInstance`, and nothing of what is behind them. Today that is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C#. The seam is there so that the engine can change, to an interpreter of Cosmos's own when there is one.
 
-WACS has two interpreters, and a host picks one by what it asks for in `WasmLoadOptions`:
+A module runs in one of two of WACS's interpreters, and a host picks one by what it asks for in `WasmLoadOptions`:
 
 | | The switch interpreter | The other one |
 |---|---|---|
-| Speed | the fastest measured in a Cosmos kernel on ARM64 | slower |
+| Speed | faster | slower |
 | A function of the kernel calls the module back | no | yes, one call back at a time |
 | Counts instructions | no | yes |
 | Runs | no module of the phone today | the apps and their cartridges |
 
 An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs the second: a frame has a budget. So everything the phone runs today is in the slower interpreter, and the faster one is there for a host that trusts its module to return.
+
+WACS 0.17 added a third, the register interpreter, a tier above the switch one. In the virtual machine it runs a frame of panelpon4's game in 10 ms, where the interpreter cartridges run in today takes 41 to 46 ms. It counts nothing either, so a cartridge would need another way to be stopped before the console could use it.
 
 ## What it costs
 

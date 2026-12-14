@@ -2,7 +2,6 @@
 
 using System;
 using System.IO;
-using FluentValidation;
 using Wacs.Core;
 using Wacs.Core.Runtime;
 using Wacs.Core.Runtime.Types;
@@ -13,15 +12,16 @@ namespace PegasiOS.Wasm;
 
 /// <summary>
 /// WACS (kelnishi/WACS), a WebAssembly interpreter written in C#. Nothing is compiled to
-/// machine code: the kernel cannot generate any. It has two interpreters, and a module runs in
-/// one or the other:
+/// machine code: the kernel cannot generate any. A module runs in one of two of its
+/// interpreters:
 /// <list type="bullet">
-/// <item>the switch interpreter over a pre-decoded stream, with super-instructions: the mode
-/// that measured fastest inside a Cosmos kernel on ARM64. It cannot be entered while it runs,
-/// and counts nothing;</item>
+/// <item>the switch interpreter over a pre-decoded stream, with super-instructions. It cannot
+/// be entered while it runs, and counts nothing;</item>
 /// <item>the other one, slower, for a module the host calls back or gives a budget to
 /// (<see cref="WasmLoadOptions"/>).</item>
 /// </list>
+/// WACS 0.17 added a third, the register interpreter, a tier above the switch one. It counts
+/// nothing either, so no module of the phone runs in it.
 /// </summary>
 internal sealed class WacsEngine : IWasmEngine
 {
@@ -38,18 +38,12 @@ internal sealed class WacsEngine : IWasmEngine
             // have, which is the same in both interpreters.
             Module decoded = Decode(module);
             RuntimeAttributes attributes = CreateRuntime(true).ExecContext.Attributes;
-            if (progress is null)
-            {
-                // The call WACS makes itself where it instantiates a module.
-                decoded.ValidateAndThrow(attributes);
-                return;
-            }
 
-            // What that call does, with a selector of rules that says how far the rules are
-            // and leaves out none (WacsValidationWatcher).
-            WacsValidationWatcher watcher = new(decoded, progress);
-            new ModuleValidator(attributes).Validate(decoded, options => options.ThrowOnFailures().UseCustomSelector(watcher));
-            watcher.Finish();
+            // WACS validates with rules that say nothing of how far they are: the progress is
+            // the module's bytes, none of them until the rules are done.
+            progress?.Invoke(0, module.Length);
+            decoded.ValidateAndThrow(attributes);
+            progress?.Invoke(module.Length, module.Length);
         }
         catch (Exception ex)
         {
