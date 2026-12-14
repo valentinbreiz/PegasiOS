@@ -462,7 +462,7 @@ The system runs the cartridge, and only when the code says so. `RunFrames(frames
 
 ## A web page
 
-An app can show a web page: the system downloads it, runs its scripts and paints it, with [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework), an engine of HTML, CSS and JavaScript in C# that the kernel carries. What it takes:
+An app can show a web page: the system downloads it, runs its scripts and paints it, with [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework), an engine of HTML, CSS and JavaScript in C# that the kernel carries. `apps/Browser/` is one, in about 70 lines. What it takes:
 
 - A `WebView` in the layout, with the address it opens first: `<WebView id="page" address="https://www.google.com/" />`. It takes the height the screen has left.
 - `<Uses interface="web" />` in the manifest. The interface has no function: asking for it is what lets the app's screen reach the network through a page, and the Store says so before it installs the app.

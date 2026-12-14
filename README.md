@@ -41,8 +41,9 @@ make shot     # build, boot without a window, save the screen to out/home.png
 - [panelpon4](apps/PanelPon4/README.md): a Panel de Pon game for the same console
 - [Task Manager](apps/TaskManager/README.md): the processes, the CPU and the memory
 - [Files](apps/Files/README.md): the folders and the files of the phone's storage
+- [Browser](apps/Browser/README.md): web pages, which the system downloads, runs and paints
 
-The first three come with the phone, and the Store installs the five others.
+The first three come with the phone, and the Store installs the six others.
 
 ## Documentation
 

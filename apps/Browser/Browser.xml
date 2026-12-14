@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Browser's screen: the web page, which takes the screen, and a bar of commands under it.
+     The system loads the page and runs it. Address opens a dialog that takes an address, and
+     Program.cs opens it in the page. -->
+<Screen title="Browser">
+  <WebView id="page" address="https://www.google.com/" />
+  <CommandBar>
+    <Command icon="refresh" text="Reload" onClick="reload" />
+    <Command icon="rename" text="Address" onClick="address" />
+  </CommandBar>
+  <Dialog id="address-dialog" title="Go to" accept="Go" onAccept="go">
+    <TextField id="address-field" />
+  </Dialog>
+</Screen>
