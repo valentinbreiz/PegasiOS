@@ -260,7 +260,7 @@ The module declares its own memory, and what it declares is not believed. The Ta
 
 An app also answers 64 events, has 8 timers and holds 256 elements at most.
 
-A cartridge is a module too, and no more trusted than the app it comes with. [A game console in an app](#a-game-console-in-an-app) has what holds it.
+A cartridge is a module too. It is held to its memory as an app is, and not to a budget: [A game console in an app](#a-game-console-in-an-app) says what holds it and what does not.
 
 An app is stopped by anything it cannot go on from:
 
@@ -486,15 +486,16 @@ The kernel loads the cartridge when it builds the layout, into a console of its 
 
 The console does nothing until the app says so. On a timer, the app's code reads the buttons held on its gamepad (`app.buttons`) and has the console run the frames that are due (`wasm4.run`), with those buttons held. The kernel runs the cartridge's `update` for each frame, inside that call, then copies the console's screen to the panel. So the app keeps the time and maps the buttons. The cartridge's code runs in the kernel's engine, and what it draws is drawn by the kernel's own code.
 
-A cartridge is held as an app is:
+What holds a cartridge:
 
 | Limit | Value | What happens past it |
 |---|---|---|
 | The cartridge's memory | 1 page, 64 KiB, which the console gives it | a cartridge that defines a memory of its own is not loaded |
-| One frame, or the cartridge's start | 3,333,333 instructions | the cartridge is stopped, and the app with it |
 | Frames in one call of `wasm4.run` | 6, a tenth of a second of the game | the app is stopped |
 
-Six such frames are 20 million instructions, what one call into an app may run. A cartridge that traps, or that hands the console an address outside its memory, is stopped too. The app then stops, and its reason says `wasm4.run: the cartridge stopped:` and why.
+A cartridge that traps, or that hands the console an address outside its memory, is stopped. The app then stops, and its reason says `wasm4.run: the cartridge stopped:` and why.
+
+A cartridge has no budget: it runs in the engine's fastest interpreter, which counts nothing ([The engine](#the-engine)). One that never returns from a frame, or from its start, holds the phone: the kernel has one loop, and nothing else runs until the phone is started again. An app's own code still has its budget, and the frames a call may run are still six. In the interpreter that counts, panelpon4's game ran at 21 frames a second in the virtual machine, about a third of its speed; it runs at 58 in the register interpreter ([The engine](#the-engine) has the measures).
 
 What a cartridge traces goes to the log after the app's name. A finger on the console's screen is the cartridge's pointer. The console has no sound yet, and what a cartridge saves is lost when its app ends.
 
@@ -504,16 +505,24 @@ The kernel names two interfaces, `IWasmEngine` and `IWasmInstance`, and nothing 
 
 A module runs in one of two of WACS's interpreters, and a host picks one by what it asks for in `WasmLoadOptions`:
 
-| | The switch interpreter | The other one |
+| | The register interpreter | The other one |
 |---|---|---|
-| Speed | faster | slower |
+| Speed | the fastest of WACS's | slower |
 | A function of the kernel calls the module back | no | yes, one call back at a time |
 | Counts instructions | no | yes |
-| Runs | no module of the phone today | the apps and their cartridges |
+| Runs | the cartridges | the apps |
 
-An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs the second: a frame has a budget. So everything the phone runs today is in the slower interpreter, and the faster one is there for a host that trusts its module to return.
+An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs neither: the console never calls it back, and it has no budget. So the apps run in the slower interpreter and the cartridges in the faster one.
 
-WACS 0.17 added a third, the register interpreter, a tier above the switch one. In the virtual machine it runs a frame of panelpon4's game in 10 ms, where the interpreter cartridges run in today takes 41 to 46 ms. It counts nothing either, so a cartridge would need another way to be stopped before the console could use it.
+The register interpreter turns each function of the module into code for registers when the module is loaded, and runs a function it leaves alone (one with exceptions or SIMD, for one) in WACS's switch interpreter, which it stands on. Loading a cartridge takes longer for it: panelpon4's took 215 to 345 ms in the virtual machine, against 149 to 200 ms in the other interpreter. Its frames then run about four times as fast:
+
+| A frame of panelpon4 in the virtual machine, the cartridge's code alone | The other interpreter, with a budget | The register interpreter |
+|---|---|---|
+| The title | 51.3 ms, 16 frames a second | 11.6 ms, 54 frames a second |
+| The menus | 12.0 ms, 52 | 3.2 ms, 59 |
+| A marathon | 39.7 ms, 21 | 9.0 ms, 58 |
+
+Medians of three boots of each, taken in turn, with WACS 0.18.1; the frames a second are those the app counts, where the game is written for 60. On Linux a frame of the marathon takes 2.1 ms in the first and 0.47 ms in the second, and every frame of Cosmic Inw4ders and panelpon4 is the same in both.
 
 ## What it costs
 
@@ -574,7 +583,7 @@ And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel 
 |---|---|
 | The app's module | 37 KB, from 167 lines of C# |
 | The cartridge | 33 KB |
-| Loading the cartridge | 117 to 190 ms, 49 to 88 ms when the app is opened again |
+| Loading the cartridge | 117 to 190 ms, 49 to 88 ms when the app is opened again; 171 and 131 ms since cartridges run in the register interpreter, which compiles their functions as it loads them |
 | Loading the app's module | 70 to 87 ms |
 | Its `start` | 34 to 44 ms, 1 ms when the app is opened again |
 | A frame of the cartridge | about 22,000 instructions, 92,000 at most, counted on Linux with the kernel's own files |

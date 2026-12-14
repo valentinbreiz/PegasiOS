@@ -597,7 +597,7 @@ interface wasm4 {
 
   /// Runs frames of a console's cartridge, six at most, with those buttons held, and shows
   /// the screen the last one left. A cartridge is written for 60 frames a second. One that
-  /// stops, or takes too long over a frame, stops the app.
+  /// stops stops the app; one that never returns from a frame holds the phone.
   run: func(element: u32, frames: u32, buttons: wasm4-buttons);
 }
 
