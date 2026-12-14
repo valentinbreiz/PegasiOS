@@ -271,6 +271,12 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
             return null;
         }
 
+        // A page asks the same servers for many files: the connection stays open for the next
+        // one, which Cosmos's client then takes from its pool. Its HttpClient asks the server to
+        // close each one after the answer, and every file then cost a TCP and a TLS handshake:
+        // Google's page opened 44 connections for 44 files.
+        client.DefaultRequestHeaders.ConnectionClose = false;
+
         try
         {
             return Follow(client, request, url);

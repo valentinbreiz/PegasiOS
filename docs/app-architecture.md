@@ -510,7 +510,7 @@ A `WebView` of a layout shows a page that [Meziantou.Framework.WebPlatform](http
 |---|---|
 | The loop's | the shell and the apps, as everywhere. The `WebView` hands the page the finger and the keys, and puts on the screen the last picture the page painted |
 | The page's | runs the page's tasks and timers, takes what the loop handed it between two of them, and paints the page again when it changed, once a second at most while it is busy |
-| The downloads' | makes the page's downloads one after the other with Cosmos's HTTP client, and hands each to the engine, which queues the task that takes it |
+| The downloads' | makes the page's downloads one after the other with Cosmos's HTTP client, over a connection it keeps open for each server, and hands each to the engine, which queues the task that takes it |
 
 They meet in `PageThread` alone, under its lock. The finger and the keys wait in a queue until the page's thread takes them, a picture waits in a slot until the loop takes it, and three pictures go round, so neither side waits for the other to finish with one. The page stops running half a second after its view was last shown, when its app is behind another one, and goes on once it is shown again.
 
