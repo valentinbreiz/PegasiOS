@@ -277,9 +277,10 @@ internal sealed class PhoneShell
             }
         }
 
-        // Not a short-circuit: each call marks its container.
+        // Not a short-circuit: each call marks its container. A hidden bar is not drawn, so it
+        // would stay changed for good: it does not count.
         bool changed = !_drawn;
-        changed |= _statusBar.RefreshDirty();
+        changed |= _statusBar.Visible && _statusBar.RefreshDirty();
         changed |= Current.RefreshDirty();
         changed |= _navigationBar.RefreshDirty();
 
@@ -314,8 +315,8 @@ internal sealed class PhoneShell
     /// </summary>
     public void ShowFrame()
     {
-        // Not a short-circuit: each call marks its container.
-        bool changed = _statusBar.RefreshDirty();
+        // Not a short-circuit: each call marks its container, but a hidden bar's.
+        bool changed = _statusBar.Visible && _statusBar.RefreshDirty();
         changed |= Current.RefreshDirty();
         changed |= _navigationBar.RefreshDirty();
         if (changed)
@@ -427,8 +428,13 @@ internal sealed class PhoneShell
         bool shown = !Current.IsFullScreen;
         if (_statusBar.Visible != shown)
         {
+            // A bar shown again is drawn again. A hidden one is not drawn, so it is not marked:
+            // nothing would clean the mark, and every pass would draw the frame again.
             _statusBar.Visible = shown;
-            _statusBar.MarkDirty();
+            if (shown)
+            {
+                _statusBar.MarkDirty();
+            }
         }
     }
 
