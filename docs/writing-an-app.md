@@ -479,7 +479,7 @@ The page needs nothing of the code once it is open. A finger taps it and drags i
 </Screen>
 ```
 
-`go` opens what was typed, and `moved` puts the page's address back in the field. The page is laid out for a phone 336 pixels wide, two of the panel's pixels to one of the page's, and runs 40 ms on each pass of the phone's loop at most, so the phone answers while a page loads.
+`go` opens what was typed, and `moved` puts the page's address back in the field. The page is laid out for a phone 360 pixels wide, two of the panel's pixels to one of the page's, and runs on a thread of its own, so the phone answers while a page loads.
 
 ## The system's interfaces
 

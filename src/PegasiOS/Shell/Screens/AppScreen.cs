@@ -507,6 +507,7 @@ internal sealed class AppScreen : Screen
             throw new InvalidDataException($"the package does not use the interface '{WebInterface.Name}'.");
         }
 
+        ShowsWebPage = true;
         return Shell.Services.Network;
     }
 
@@ -595,6 +596,7 @@ internal sealed class AppScreen : Screen
         _loaded = false;
         _ending = false;
         _opening = false;
+        ShowsWebPage = false;
         EndProcess();
         RemoveComponents();
         UseFullScreen(false);

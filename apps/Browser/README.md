@@ -9,7 +9,7 @@ The Browser shows web pages: it opens Google, and any address it is given. The s
 
 The page takes the whole panel but the navigation bar, under the bar a browser has: Reload on the left, then the page's address. A tap on the address brings up the keyboard with the address selected, so a key typed replaces it. Enter opens what was typed: an address without `https://` gets it, and words that are no address are looked for with Google. Back, or a tap on the page, hides the keyboard and puts the page's address back. The bar follows the page: a link, a redirect or a form that leads elsewhere writes the new address in it. A finger taps the page and drags it to scroll it, and once the page was tapped, a keyboard plugged into the phone types in what has its focus.
 
-The page is laid out as on a phone 360 pixels wide, two of the panel's pixels to one of the page's. The system runs it 40 ms on each pass of its loop at most, so the phone answers while a page loads, and paints it again once a second while it changes. In the virtual machine, under QEMU's emulation of the phone's CPU, Google takes about a minute to load: some forty downloads over https, its scripts interpreted with no compiler.
+The page is laid out as on a phone 360 pixels wide, two of the panel's pixels to one of the page's. The system runs it on a thread of its own and downloads what it needs on another, so the phone answers while a page loads and the finger is never kept waiting by a script, and paints it again once a second while it changes. In the virtual machine, under QEMU's emulation of the phone's CPU, Google takes about a minute to load: some forty downloads over https, its scripts interpreted with no compiler.
 
 The app's code is about 130 lines of C#, which make a module of 56 KB. The page never passes through it: the app only gives the system an address.
 
@@ -36,7 +36,8 @@ What the Browser stands on in the kernel:
 | Path | What it holds |
 |---|---|
 | [`src/PegasiOS/Web/WebPage.cs`](../../src/PegasiOS/Web/WebPage.cs) | a page of the web engine: its scripts, its loop, a finger and the keys, its pixels |
-| [`src/PegasiOS/Web/PhoneDocumentLoader.cs`](../../src/PegasiOS/Web/PhoneDocumentLoader.cs) | what a page downloads with: Cosmos's HTTP client, the redirects, and gzip, deflate and Brotli decoded |
-| [`src/PegasiOS/Shell/Components/WebView.cs`](../../src/PegasiOS/Shell/Components/WebView.cs) | the page on the screen, run and painted a while on each pass of the loop |
+| [`src/PegasiOS/Web/PageThread.cs`](../../src/PegasiOS/Web/PageThread.cs) | the thread a page runs and paints on, and what it hands the shell: its pictures, its address, its log |
+| [`src/PegasiOS/Web/PhoneDocumentLoader.cs`](../../src/PegasiOS/Web/PhoneDocumentLoader.cs) | what a page downloads with, on a thread of its own: Cosmos's HTTP client, the redirects, and gzip, deflate and Brotli decoded |
+| [`src/PegasiOS/Shell/Components/WebView.cs`](../../src/PegasiOS/Shell/Components/WebView.cs) | the page on the screen: it hands the finger and the keys to the page's thread and shows what it paints |
 | [`src/PegasiOS/Shell/Layout/Elements/WebViewElement.cs`](../../src/PegasiOS/Shell/Layout/Elements/WebViewElement.cs) | the `WebView` element the app's code finds |
 | [`src/PegasiOS/Apps/Interfaces/WebInterface.cs`](../../src/PegasiOS/Apps/Interfaces/WebInterface.cs) | the `web` interface |

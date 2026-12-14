@@ -2,11 +2,11 @@
 
 using System;
 using System.Diagnostics;
+using System.Threading;
 using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
 using PegasiOS.Network;
 using PegasiOS.Packages;
@@ -19,13 +19,14 @@ using Sys = Cosmos.Kernel.System;
 namespace PegasiOS;
 
 /// <summary>
-/// The PegasiOS kernel. Takes the phone panel, starts the UI kit on it and runs the shell:
-/// one pass reads the pointer and the keys, and a frame is drawn when something changed.
+/// The PegasiOS kernel. Takes the phone panel, starts the UI kit on it and runs the shell on a
+/// thread of its own: one pass reads the pointer and the keys, and a frame is drawn when
+/// something changed.
 /// </summary>
 public class Kernel : Sys.Kernel
 {
     /// <summary>How long the loop sleeps when a pass had nothing to draw.</summary>
-    private const uint IdleWaitMs = 10;
+    private const int IdleWaitMs = 10;
 
     /// <summary>
     /// How often the loop asks for a collection. The collector otherwise runs only as the last
@@ -33,6 +34,20 @@ public class Kernel : Sys.Kernel
     /// the garbage of the frames does not pile up until then.
     /// </summary>
     private const long CollectPeriodMs = 2000;
+
+    /// <summary>
+    /// Free memory under this share of the whole is low (a quarter). A collection holds the
+    /// phone, the finger included, for as long as it runs, and a web page's heap makes it run
+    /// for half a second: while a screen with a page is shown, the loop asks for one only once
+    /// memory is low, before the collector's last resort, which comes only when none is left.
+    /// </summary>
+    private const ulong LowMemoryDivisor = 4;
+
+    /// <summary>
+    /// The stack of the loop's thread, larger than the boot stack it ran on before (1 MiB): an
+    /// app's code calls back into the kernel one C# frame per WebAssembly call.
+    /// </summary>
+    private const int LoopStackBytes = 2 * 1024 * 1024;
 
     private PhoneShell? _shell;
 
@@ -88,8 +103,25 @@ public class Kernel : Sys.Kernel
             return;
         }
 
-        // The base kernel writes two serial lines around every Run() call, so
-        // the frame loop stays inside one call. It ends when the kernel stops.
+        // The kernel's own thread is the scheduler's idle thread, which runs only when no other
+        // thread is ready: a web page works on a thread of its own, and would leave a loop here
+        // no turn for as long as it works. The loop takes a thread of its own too, which the
+        // scheduler shares the processor with, and this one waits for it. The base kernel
+        // writes two serial lines around every Run() call, so the loop ends only when the
+        // kernel stops.
+        Thread loop = new(() => Loop(shell), LoopStackBytes);
+        loop.Start();
+        loop.Join();
+        Stop();
+    }
+
+    private static bool IsMemoryLow()
+    {
+        return MemoryDiagnostics.FreePages < MemoryDiagnostics.TotalPages / LowMemoryDivisor;
+    }
+
+    private void Loop(PhoneShell shell)
+    {
         bool announced = false;
         long lastCollect = Environment.TickCount64;
         try
@@ -101,7 +133,7 @@ public class Kernel : Sys.Kernel
                 long passStart = Stopwatch.GetTimestamp();
 
                 long now = Environment.TickCount64;
-                if (now - lastCollect >= CollectPeriodMs)
+                if (now - lastCollect >= CollectPeriodMs && (!shell.ShowsWebPage || IsMemoryLow()))
                 {
                     MemoryDiagnostics.Collect();
                     lastCollect = now;
@@ -111,7 +143,8 @@ public class Kernel : Sys.Kernel
                 if (!shell.Update(DateTime.UtcNow))
                 {
                     shell.EndPass(Stopwatch.GetTimestamp() - passStart);
-                    TimerManager.Wait(IdleWaitMs);
+                    // A sleep gives the processor to the threads that work, a web page's.
+                    Thread.Sleep(IdleWaitMs);
                     continue;
                 }
 

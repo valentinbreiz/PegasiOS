@@ -46,6 +46,13 @@ internal abstract class Screen : Container
     /// </summary>
     public bool IsFullScreen { get; private set; }
 
+    /// <summary>
+    /// Whether the screen shows a web page. Its heap is large, and a collection holds the phone
+    /// for as long as it runs: the kernel asks for one only when memory is low while such a
+    /// screen is shown.
+    /// </summary>
+    public bool ShowsWebPage { get; protected set; }
+
     /// <summary>The width a component has when it spans the screen between its margins.</summary>
     protected int ContentWidth => Width - (Margin * 2);
 

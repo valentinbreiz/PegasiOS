@@ -87,6 +87,9 @@ internal sealed class PhoneShell
     /// </summary>
     public PhoneServices Services { get; }
 
+    /// <summary>Whether the screen shown shows a web page, whose heap makes a collection long.</summary>
+    public bool ShowsWebPage => Current.ShowsWebPage;
+
     private Screen Current => _history[_history.Count - 1];
 
     /// <summary>The phone's settings, which the shell takes at the end of each pass they changed in.</summary>

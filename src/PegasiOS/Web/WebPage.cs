@@ -39,8 +39,11 @@ internal sealed class WebPage : IDisposable
     /// <summary>The address of the page shown, after its redirects.</summary>
     public string Address => _context.Document?.Url ?? string.Empty;
 
-    /// <summary>Whether the page has something to do now: a task, a timer that is due, a download.</summary>
-    public bool Busy => _context.EventLoop.HasPendingWork;
+    /// <summary>
+    /// Whether the page has something to do now (a task, a timer that is due) or waits for a
+    /// download, which queues a task once it is whole.
+    /// </summary>
+    public bool Busy => _context.EventLoop.HasPendingWork || _context.EventLoop.HasPendingOperations;
 
     /// <param name="width">The width of the page's viewport, in the panel's pixels.</param>
     /// <param name="height">The height of the page's viewport, in the panel's pixels.</param>

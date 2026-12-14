@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
@@ -17,11 +18,26 @@ namespace PegasiOS.Web;
 /// network, through Cosmos's HTTP client. That client follows no redirect, decodes no
 /// compressed body and lists no header it was not asked for, so this does the three: it
 /// follows a redirect as the page asks, decodes gzip, deflate and Brotli, and gives the page
-/// the headers a page reads. The phone waits for each download.
+/// the headers a page reads.
+/// <para>
+/// The downloads are made one after the other on a thread of the loader's own, which it starts
+/// at the first one. Neither the shell nor the page waits for one: the page's other tasks go on,
+/// and the engine queues the task that takes a download once it is whole. The engine's cookie
+/// jar, which a download reads and fills, takes calls from any thread.
+/// </para>
 /// </summary>
 internal sealed class PhoneDocumentLoader : DocumentLoader
 {
     private const int MaxRedirects = 20;
+
+    /// <summary>The stack of the download thread, as large as the boot stack downloads ran on before.</summary>
+    private const int StackBytes = 1024 * 1024;
+
+    /// <summary>
+    /// How long the download thread waits for a download before it looks again: a download asked
+    /// for wakes it at once, and this bounds a wake that was missed.
+    /// </summary>
+    private const int IdleMilliseconds = 100;
 
     /// <summary>The largest body a page is given, decoded: a bigger one is not loaded.</summary>
     private const int MaxBodyBytes = 32 * 1024 * 1024;
@@ -48,16 +64,28 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
     private readonly INetwork _network;
     private readonly string _userAgent;
     private readonly Action<string> _log;
+    private readonly object _gate = new();
+
+    /// <summary>The downloads asked for and not started, in the order they were. Under the lock.</summary>
+    private readonly List<PendingDownload> _waiting = [];
+
+    private Thread? _thread;
+    private volatile bool _stopping;
+    private int _requests;
+    private long _receivedBytes;
 
     /// <summary>How many downloads were made, redirects counted.</summary>
-    public int Requests { get; private set; }
+    public int Requests => Volatile.Read(ref _requests);
 
     /// <summary>How many bytes came over the network, before they were decoded.</summary>
-    public long ReceivedBytes { get; private set; }
+    public long ReceivedBytes => Interlocked.Read(ref _receivedBytes);
+
+    /// <summary>Called on the download thread once a download was handed to the page: the page may sleep, waiting for it.</summary>
+    public Action? Downloaded { get; set; }
 
     /// <param name="network">The phone's network.</param>
     /// <param name="userAgent">What the server is told the browser is, when the page does not say.</param>
-    /// <param name="log">Takes a line for each download that failed.</param>
+    /// <param name="log">Takes a line for each download that failed, from the download thread.</param>
     public PhoneDocumentLoader(INetwork network, string userAgent, Action<string> log)
     {
         _network = network;
@@ -67,7 +95,35 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
 
     public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
     {
-        return ValueTask.FromResult(Load(request));
+        PendingDownload download = new(request, cancellationToken);
+        lock (_gate)
+        {
+            if (_stopping)
+            {
+                return ValueTask.FromResult<DocumentResource?>(null);
+            }
+
+            _waiting.Add(download);
+            if (_thread is null)
+            {
+                _thread = new Thread(Run, StackBytes);
+                _thread.Start();
+            }
+
+            Monitor.Pulse(_gate);
+        }
+
+        return new ValueTask<DocumentResource?>(download.Done.Task);
+    }
+
+    /// <summary>Ends the download thread once the download it makes is whole: the ones that wait get nothing.</summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _stopping = true;
+            Monitor.Pulse(_gate);
+        }
     }
 
     private static bool IsRedirect(int status)
@@ -136,6 +192,69 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
         return equals >= 7
             && value.Length - equals - 1 == 3
             && value.AsSpan(equals - 7, 7).Equals("expires", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void Run()
+    {
+        while (!_stopping)
+        {
+            if (!TryTake(out PendingDownload? next))
+            {
+                continue;
+            }
+
+            // The engine's continuation runs here, on this thread: it queues a task of the page.
+            next.Done.SetResult(next.Cancel.IsCancellationRequested ? null : TryLoad(next.Request));
+            Downloaded?.Invoke();
+        }
+
+        List<PendingDownload> left;
+        lock (_gate)
+        {
+            left = [.. _waiting];
+            _waiting.Clear();
+        }
+
+        foreach (PendingDownload download in left)
+        {
+            download.Done.SetResult(null);
+        }
+    }
+
+    /// <summary>The next download, once one is asked for; none after a wait that ended empty.</summary>
+    private bool TryTake([NotNullWhen(true)] out PendingDownload? next)
+    {
+        lock (_gate)
+        {
+            if (_waiting.Count == 0 && !_stopping)
+            {
+                Monitor.Wait(_gate, IdleMilliseconds);
+            }
+
+            if (_waiting.Count == 0 || _stopping)
+            {
+                next = null;
+                return false;
+            }
+
+            next = _waiting[0];
+            _waiting.RemoveAt(0);
+            return true;
+        }
+    }
+
+    /// <summary>A download, or nothing when it failed in a way <see cref="Load"/> does not expect: the thread goes on to the next.</summary>
+    private DocumentResource? TryLoad(DocumentRequest request)
+    {
+        try
+        {
+            return Load(request);
+        }
+        catch (Exception ex)
+        {
+            _log($"{request.Url}: {Innermost(ex)}");
+            return null;
+        }
     }
 
     private DocumentResource? Load(DocumentRequest request)
@@ -253,7 +372,7 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
             AddHeader(message, "Cookie", cookie);
         }
 
-        Requests++;
+        Interlocked.Increment(ref _requests);
         try
         {
             return client.Send(message, HttpCompletionOption.ResponseHeadersRead);
@@ -310,7 +429,7 @@ internal sealed class PhoneDocumentLoader : DocumentLoader
         try
         {
             Copy(response.Content.ReadAsStream(), received);
-            ReceivedBytes += received.Length;
+            Interlocked.Add(ref _receivedBytes, received.Length);
             received.Position = 0;
             if (encoding is null or "identity")
             {
