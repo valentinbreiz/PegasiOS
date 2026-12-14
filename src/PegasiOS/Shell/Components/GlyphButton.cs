@@ -7,10 +7,10 @@ using Aura.UI.Touch;
 namespace PegasiOS.Shell.Components;
 
 /// <summary>
-/// A button of the navigation bar: a glyph of the shell's skin instead of a text, on the bar's
-/// own color.
+/// A button that shows a glyph of the shell's skin instead of a text, on the color of what holds
+/// it: Back and Home on the navigation bar, and a Button of a layout that has an icon.
 /// </summary>
-internal sealed class NavigationButton : TouchButton
+internal sealed class GlyphButton : TouchButton
 {
     /// <summary>Space between the edge of the button and what lights up under the finger.</summary>
     private const int PressedInset = 8;
@@ -33,12 +33,13 @@ internal sealed class NavigationButton : TouchButton
         }
     }
 
-    public NavigationButton(NavigationGlyph glyph, int x, int y, int width, int height)
-        : base(null, x, y, width, height, null, "button.navigation.pressed")
+    /// <param name="glyph">The frame of the skin the button shows.</param>
+    /// <param name="disabledGlyph">The frame it shows while it is disabled.</param>
+    public GlyphButton(Frame glyph, Frame disabledGlyph, int x, int y, int width, int height)
+        : base(null, x, y, width, height, null, "button.glyph.pressed")
     {
-        string name = glyph == NavigationGlyph.Home ? "button.navigation.home" : "button.navigation.back";
-        _glyph = ShellSkin.GetFrame(name);
-        _disabledGlyph = ShellSkin.GetFrame($"{name}.disabled");
+        _glyph = glyph;
+        _disabledGlyph = disabledGlyph;
     }
 
     public override void Update()

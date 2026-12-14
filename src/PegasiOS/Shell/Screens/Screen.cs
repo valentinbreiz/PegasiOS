@@ -40,6 +40,12 @@ internal abstract class Screen : Container
 
     protected PhoneShell Shell { get; }
 
+    /// <summary>
+    /// Whether the screen takes the status bar's place as well as its own: the shell hides the
+    /// status bar while it is shown, and the navigation bar is all that is left of the shell.
+    /// </summary>
+    public bool IsFullScreen { get; private set; }
+
     /// <summary>The width a component has when it spans the screen between its margins.</summary>
     protected int ContentWidth => Width - (Margin * 2);
 
@@ -79,6 +85,26 @@ internal abstract class Screen : Container
     /// </summary>
     public virtual void Left()
     {
+    }
+
+    /// <summary>
+    /// Makes the screen take the panel but the navigation bar, with its components against its
+    /// edges and against each other, or gives it back its place under the status bar, with its
+    /// margins. A screen calls it before it places its components.
+    /// </summary>
+    protected void UseFullScreen(bool full)
+    {
+        if (full == IsFullScreen)
+        {
+            return;
+        }
+
+        IsFullScreen = full;
+        Y = full ? 0 : Shell.ContentTop;
+        SetSize(Width, full ? Shell.ContentTop + Shell.ContentHeight : Shell.ContentHeight);
+        int margin = full ? 0 : Margin;
+        _stack.Padding = new Thickness(margin, margin, margin, margin);
+        _stack.Spacing = full ? 0 : Spacing;
     }
 
     /// <summary>Adds the screen's title, in large letters, at the top.</summary>

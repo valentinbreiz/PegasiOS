@@ -32,6 +32,9 @@ internal sealed class AppLayout : IAppView
     /// <summary>The text areas of the layout: the screen shows its keyboard while one edits.</summary>
     private readonly List<TextArea> _textAreas = [];
 
+    /// <summary>The fields of the layout on the screen, not in a dialog: the screen shows its keyboard while one edits.</summary>
+    private readonly List<TextField> _fields = [];
+
     /// <summary>The pages of the layout, in the file's order. None for a screen whose elements are always shown.</summary>
     private readonly List<LayoutPage> _pages = [];
 
@@ -56,6 +59,12 @@ internal sealed class AppLayout : IAppView
 
     /// <summary>What the top of the screen says now: the title of the page shown when it has one, the screen's otherwise.</summary>
     public string ShownTitle => _shownPage?.Title ?? Title;
+
+    /// <summary>
+    /// Whether the screen takes the panel but the navigation bar (fullScreen="true"): it then has
+    /// no title, and its elements touch its edges and each other.
+    /// </summary>
+    public bool FullScreen { get; internal set; }
 
     /// <summary>The elements of the screen, top to bottom, for the screen's stack.</summary>
     public List<LayoutNode> Nodes { get; } = [];
@@ -214,10 +223,10 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Whether the layout has a text area: its screen then has a keyboard for it.</summary>
-    public bool HasTextArea => _textAreas.Count > 0;
+    /// <summary>Whether the layout has a text area or a field on the screen: its screen then has a keyboard for them.</summary>
+    public bool HasKeyboard => _textAreas.Count > 0 || _fields.Count > 0;
 
-    /// <summary>Whether a text area that is shown takes the keys: the screen shows its keyboard while one does.</summary>
+    /// <summary>Whether a text area or a field that is shown takes the keys: the screen shows its keyboard while one does.</summary>
     public bool IsEditing
     {
         get
@@ -225,6 +234,14 @@ internal sealed class AppLayout : IAppView
             for (int i = 0; i < _textAreas.Count; i++)
             {
                 if (_textAreas[i].IsEditing && _textAreas[i].Visible)
+                {
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                if (_fields[i].IsEditing && _fields[i].Visible)
                 {
                     return true;
                 }
@@ -243,7 +260,10 @@ internal sealed class AppLayout : IAppView
         }
     }
 
-    /// <summary>Has every text area that takes the keys stop: the screen then hides its keyboard.</summary>
+    /// <summary>
+    /// Has every text area and field that takes the keys stop: the screen then hides its
+    /// keyboard. A field gives back the text it held before: only Enter keeps what was typed.
+    /// </summary>
     /// <returns>True when one did.</returns>
     public bool StopEditing()
     {
@@ -254,6 +274,42 @@ internal sealed class AppLayout : IAppView
             if (area.IsEditing && area.Visible)
             {
                 area.IsEditing = false;
+                stopped = true;
+            }
+        }
+
+        for (int i = 0; i < _fields.Count; i++)
+        {
+            TextField field = _fields[i];
+            if (field.IsEditing && field.Visible)
+            {
+                field.Cancel();
+                stopped = true;
+            }
+        }
+
+        return stopped;
+    }
+
+    /// <summary>
+    /// A finger that goes down elsewhere than on the field that edits and on the keyboard ends
+    /// the editing, as a tap beside an address bar does: the field gives back its text.
+    /// </summary>
+    /// <returns>True when a field stopped.</returns>
+    public bool StopFieldsPressedOutside(int x, int y, Component? keyboard)
+    {
+        if (keyboard is not null && keyboard.Visible && keyboard.IsInside(x, y))
+        {
+            return false;
+        }
+
+        bool stopped = false;
+        for (int i = 0; i < _fields.Count; i++)
+        {
+            TextField field = _fields[i];
+            if (field.IsEditing && field.Visible && !field.IsInside(x, y))
+            {
+                field.Cancel();
                 stopped = true;
             }
         }
@@ -340,6 +396,12 @@ internal sealed class AppLayout : IAppView
     internal void AddTextArea(TextArea area)
     {
         _textAreas.Add(area);
+    }
+
+    /// <summary>Takes a field the loader put on the screen, once it is a component of the layout.</summary>
+    internal void AddField(TextField field)
+    {
+        _fields.Add(field);
     }
 
     /// <summary>Takes a component the loader created and something else places: the row of a card.</summary>

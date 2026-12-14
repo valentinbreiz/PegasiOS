@@ -245,9 +245,11 @@ A `Dialog` of a layout has no place among the screen's elements. The app's code 
 
 The keyboard on the screen types as a keyboard on the dock does. A tap on a key queues a key where the UI kit keeps the keys of the kernel's keyboards, and the field reads it there, so a field does not know which keyboard typed.
 
-A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again.
+A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again. A `TextField` on the screen does the same from a tap on it, its text selected; Enter keeps what was typed and raises its `onSubmit`, and Back, or a finger that goes down elsewhere than on the field and the keys, gives back the text it held.
 
-Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
+A `Screen` with `fullScreen="true"` takes the status bar's place too: the shell hides that bar while the screen is shown, and the screen has no title and no margins, so its elements touch its edges and each other. The Browser's page goes that way from under its address bar down to the navigation bar, which stays.
+
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` or a `TextField` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
 
 ## Within bounds
 

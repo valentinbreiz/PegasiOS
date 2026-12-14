@@ -14,8 +14,8 @@ namespace PegasiOS.Shell.Components;
 /// <summary>
 /// A web page on the screen: the page is loaded, run and painted by the system
 /// (<see cref="WebPage"/>), a while on each pass of the shell so the phone stays responsive.
-/// A finger taps the page and drags it to scroll it; once it was tapped, the keys type into
-/// what has the focus.
+/// A finger taps the page and drags it to scroll it. Once it was tapped, and until a finger goes
+/// down elsewhere, the keys type into what has the page's focus.
 /// </summary>
 internal sealed class WebView : Component
 {
@@ -44,6 +44,9 @@ internal sealed class WebView : Component
     private WebPage? _page;
     private PhoneDocumentLoader? _loader;
     private string _address;
+
+    /// <summary>The address <see cref="AddressChanged"/> was last raised for, or the one opened first.</summary>
+    private string _reportedAddress;
     private long _opened;
     private bool _loaded;
     private bool _changed;
@@ -52,7 +55,7 @@ internal sealed class WebView : Component
 
     private bool _fingerDown;
     private bool _dragging;
-    private bool _typing;
+    private bool _focused;
     private int _fingerX;
     private int _fingerY;
     private int _lastY;
@@ -63,6 +66,13 @@ internal sealed class WebView : Component
     /// <summary>The page's title, empty while it has none.</summary>
     public string Title => _page?.Title ?? string.Empty;
 
+    /// <summary>
+    /// Called when the page shown is at another address: a link was followed, a form sent, the
+    /// server redirected. Opening an address calls it once the page there has come, when it is
+    /// another than the one shown.
+    /// </summary>
+    public Action? AddressChanged { get; set; }
+
     /// <param name="network">The phone's network, which the page downloads with.</param>
     /// <param name="address">The address opened first.</param>
     public WebView(int x, int y, int width, int height, INetwork network, string address)
@@ -70,6 +80,7 @@ internal sealed class WebView : Component
     {
         _network = network;
         _address = address;
+        _reportedAddress = address;
         Array.Fill(Pixels(), White);
     }
 
@@ -100,7 +111,7 @@ internal sealed class WebView : Component
         }
 
         Touch(page);
-        if (_typing)
+        if (_focused)
         {
             Type(page);
         }
@@ -108,6 +119,13 @@ internal sealed class WebView : Component
         if (page.Run(Stopwatch.Frequency * RunMilliseconds / 1000))
         {
             _changed = true;
+        }
+
+        string address = Address;
+        if (address != _reportedAddress)
+        {
+            _reportedAddress = address;
+            AddressChanged?.Invoke();
         }
 
         long now = Stopwatch.GetTimestamp();
@@ -162,6 +180,13 @@ internal sealed class WebView : Component
         PointerManager pointer = Gui.Pointer;
         int x = pointer.X - AbsoluteX;
         int y = pointer.Y - AbsoluteY;
+
+        // A finger that goes down elsewhere takes the keys away from the page.
+        if (pointer.IsLeftButtonPressed && !IsInside(pointer.X, pointer.Y))
+        {
+            _focused = false;
+        }
+
         if (pointer.IsLeftButtonDown)
         {
             if (!_fingerDown)
@@ -204,7 +229,7 @@ internal sealed class WebView : Component
         {
             page.Press(_fingerX, _fingerY);
             page.Release();
-            _typing = true;
+            _focused = true;
             _changed = true;
         }
     }

@@ -234,6 +234,7 @@ internal sealed class PhoneShell
         shown.Update();
         Processes.ChargeForeground(Stopwatch.GetTimestamp() - start);
         _navigationBar.Update();
+        ShowStatusBar();
 
         // Keys no component of this screen read are dropped: no later frame would want them.
         while (KeyboardInput.TryGetKey(out _))
@@ -413,10 +414,22 @@ internal sealed class PhoneShell
         screen.Shown();
         screen.MarkDirty();
         _navigationBar.CanGoBack = _history.Count > 1;
+        ShowStatusBar();
 
         Log.WriteString("[PegasiOS] screen ");
         Log.WriteString(screen.Name);
         Log.WriteString("\n");
+    }
+
+    /// <summary>The status bar is on the panel unless the screen shown takes its place.</summary>
+    private void ShowStatusBar()
+    {
+        bool shown = !Current.IsFullScreen;
+        if (_statusBar.Visible != shown)
+        {
+            _statusBar.Visible = shown;
+            _statusBar.MarkDirty();
+        }
     }
 
     /// <summary>Escape is Back, for a keyboard on the dock. The other keys go to the components.</summary>

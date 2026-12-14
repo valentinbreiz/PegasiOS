@@ -1,5 +1,6 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -21,7 +22,9 @@ namespace PegasiOS.Shell.Layout;
 /// <list type="bullet">
 /// <item>Screen, the root: title, onBack (Back was pressed: the screen is left only when the
 /// app's code asks for it), onOpen (the system gave the app a file to open, whose path the
-/// app's code asks for). Its elements are stacked top to bottom.</item>
+/// app's code asks for), fullScreen ("true": the screen takes the panel but the navigation bar,
+/// with no title and no status bar, and its elements touch its edges and each other). Its
+/// elements are stacked top to bottom.</item>
 /// <item>Page, elements of the screen that are shown together: id, title (what the top of the
 /// screen says while the page is shown: the screen's own title without it). A screen shows
 /// one of its pages at a time, the first of the file at the start, and the app's code shows
@@ -30,7 +33,8 @@ namespace PegasiOS.Shell.Layout;
 /// than the screen is wide goes on several lines), fill ("true": it takes the height the
 /// screen has left, and what follows it sits at the bottom).</item>
 /// <item>Button: id, text, onClick. It fills the screen's width, or its share of a horizontal
-/// Stack. It can show how far what it started is.</item>
+/// Stack. It can show how far what it started is. One with an icon (one of the commands'
+/// pictures) in place of a text is a square that shows it: icon, onClick.</item>
 /// <item>Card, a panel of Row elements. Row: id, label (on the left), text (the value, on the right),
 /// onClick (a tap on the row: it lights up under the finger and shows an arrow). A Row can hold a
 /// Switch, on its right in place of its text: it then has a label only.</item>
@@ -49,18 +53,24 @@ namespace PegasiOS.Shell.Layout;
 /// (what the button that goes on says: without it the dialog only tells), cancel (what its
 /// other button says, "Cancel" by default), onAccept. It can hold one TextField, which the
 /// keyboard on the screen types in: id.</item>
+/// <item>TextField on the screen, one line a tap edits with the keyboard at the screen's bottom,
+/// its text selected: id, hint (what it says while it is empty), onSubmit (Enter was typed: the
+/// editing ends and the text stays). Back, or a tap elsewhere, ends the editing and gives back
+/// the text it held. It fills the screen's width, or what a horizontal Stack leaves.</item>
 /// <item>TextArea, a text of many lines a finger scrolls and a tap edits, with the keyboard at
 /// the screen's bottom while it does: id, onChange (keys changed the text). It takes the height
 /// the screen has left, above the keyboard while it is shown.</item>
-/// <item>Stack, of Labels and Buttons: orientation ("vertical", the default, or "horizontal"), spacing.</item>
+/// <item>Stack, of Labels, Buttons and TextFields: orientation ("vertical", the default, or
+/// "horizontal"), spacing, padding (the space around them, 0 by default).</item>
 /// <item>Wasm4, the screen of a WASM-4 console: id, cartridge (the file of the app's package the
 /// console runs), scale (how many pixels of the panel a pixel of the console takes each way: the
 /// most the screen has room for by default). It is centered.</item>
 /// <item>GamePad, four directions and two action buttons the app reads: id, a and b (what the two
 /// action buttons say, "A" and "B" by default).</item>
 /// <item>WebView, a web page the system downloads, runs and paints: id, address (the page opened
-/// first). A finger taps it and drags it to scroll it. It takes the height the screen has left.
-/// Its package asks for it with the "web" interface.</item>
+/// first), onChange (the page shown is at another address: a link, a redirect, a form). A
+/// finger taps it and drags it to scroll it. It takes the height the screen has left. Its
+/// package asks for it with the "web" interface.</item>
 /// </list>
 /// An element or an attribute it does not know is an error that names it, as a mistyped one would be.
 /// </summary>
@@ -68,6 +78,9 @@ internal static class LayoutLoader
 {
     private const int ButtonHeight = 88;
     private const int ButtonPadding = 24;
+
+    /// <summary>The side of a Button that shows an icon: a field's height, so it sits beside one.</summary>
+    private const int IconButtonSize = TextField.FieldHeight;
 
     private const int DefaultSpacing = 24;
     private const int DefaultListRows = 4;
@@ -84,8 +97,9 @@ internal static class LayoutLoader
     /// <exception cref="InvalidDataException">The file is wrong.</exception>
     public static void BuildScreen(NanoXMLNode screen, AppLayout layout)
     {
-        CheckAttributes(screen, layout, "title", "onBack", "onOpen");
+        CheckAttributes(screen, layout, "title", "onBack", "onOpen", "fullScreen");
         layout.Title = Attribute(screen, "title") ?? throw layout.Error("<Screen> has no title.");
+        layout.FullScreen = Flag(screen, "fullScreen", layout);
         layout.BackEvent = Attribute(screen, "onBack");
         layout.OpenEvent = Attribute(screen, "onOpen");
 
@@ -150,7 +164,7 @@ internal static class LayoutLoader
 
     private static StackNode BuildStack(NanoXMLNode element, AppLayout layout)
     {
-        CheckAttributes(element, layout, "orientation", "spacing");
+        CheckAttributes(element, layout, "orientation", "spacing", "padding");
 
         string orientation = Attribute(element, "orientation") ?? "vertical";
         if (orientation != "vertical" && orientation != "horizontal")
@@ -166,11 +180,13 @@ internal static class LayoutLoader
             HorizontalAlignment = Alignment.Stretch
         };
 
+        int padding = Number(element, "padding", 0, layout);
+        stack.Padding = new Thickness(padding, padding, padding, padding);
         foreach (NanoXMLNode child in element.SubNodes)
         {
-            if (child.Name != "Label" && child.Name != "Button")
+            if (child.Name is not ("Label" or "Button" or "TextField"))
             {
-                throw layout.Error($"<{child.Name}> cannot be in a <Stack>: a Stack holds Labels and Buttons.");
+                throw layout.Error($"<{child.Name}> cannot be in a <Stack>: a Stack holds Labels, Buttons and TextFields.");
             }
 
             stack.Children.Add(BuildComponent(child, layout, horizontal));
@@ -201,7 +217,7 @@ internal static class LayoutLoader
             case "Command":
                 throw layout.Error("<Command> is not in a <CommandBar>.");
             case "TextField":
-                throw layout.Error("<TextField> is not in a <Dialog>.");
+                return BuildTextField(element, layout, shares);
             case "TextArea":
                 return BuildTextArea(element, layout);
             case "Wasm4":
@@ -248,6 +264,11 @@ internal static class LayoutLoader
 
     private static ControlNode BuildButton(NanoXMLNode element, AppLayout layout, bool shares)
     {
+        if (Attribute(element, "icon") is not null)
+        {
+            return BuildIconButton(element, layout);
+        }
+
         CheckAttributes(element, layout, "id", "text", "onClick");
 
         string text = Attribute(element, "text") ?? string.Empty;
@@ -449,6 +470,63 @@ internal static class LayoutLoader
         return node;
     }
 
+    /// <summary>A Button with an icon in place of a text: a square of a field's height, at its own width in a Stack.</summary>
+    private static ControlNode BuildIconButton(NanoXMLNode element, AppLayout layout)
+    {
+        CheckAttributes(element, layout, "icon", "onClick");
+        string icon = Attribute(element, "icon")!;
+        Frame glyph = CommandGlyphs.Find(icon) ?? throw layout.Error($"the system has no icon '{icon}'.");
+        GlyphButton button = new(glyph, glyph, 0, 0, IconButtonSize, IconButtonSize)
+        {
+            Click = layout.Handler(Attribute(element, "onClick"))
+        };
+
+        return layout.AddComponent(button);
+    }
+
+    /// <param name="shares">True in a horizontal Stack, whose width the field takes what is left of.</param>
+    private static ControlNode BuildTextField(NanoXMLNode element, AppLayout layout, bool shares)
+    {
+        CheckAttributes(element, layout, "id", "hint", "onSubmit");
+        foreach (NanoXMLNode inner in element.SubNodes)
+        {
+            throw layout.Error($"<{inner.Name}> cannot be in a <TextField>: a TextField holds nothing.");
+        }
+
+        // It edits once a tap lands on it; Enter ends the editing and keeps the text.
+        TextField field = new(0, 0, layout.ContentWidth)
+        {
+            Hint = Attribute(element, "hint") ?? string.Empty,
+            IsEditing = false
+        };
+
+        Action? submit = layout.Handler(Attribute(element, "onSubmit"));
+        field.Enter = () =>
+        {
+            field.IsEditing = false;
+            submit?.Invoke();
+        };
+
+        ControlNode node = layout.AddComponent(field);
+        if (shares)
+        {
+            node.Width = LayoutNode.Star;
+        }
+        else
+        {
+            node.HorizontalAlignment = Alignment.Stretch;
+        }
+
+        layout.AddField(field);
+        string? id = Attribute(element, "id");
+        if (id is not null)
+        {
+            layout.Register(new TextFieldElement(id, field));
+        }
+
+        return node;
+    }
+
     private static ControlNode BuildTextArea(NanoXMLNode element, AppLayout layout)
     {
         CheckAttributes(element, layout, "id", "onChange");
@@ -615,7 +693,7 @@ internal static class LayoutLoader
 
     private static ControlNode BuildWebView(NanoXMLNode element, AppLayout layout)
     {
-        CheckAttributes(element, layout, "id", "address");
+        CheckAttributes(element, layout, "id", "address", "onChange");
         foreach (NanoXMLNode inner in element.SubNodes)
         {
             throw layout.Error($"<{inner.Name}> cannot be in a <WebView>: a WebView holds nothing.");
@@ -627,7 +705,10 @@ internal static class LayoutLoader
         INetwork network = layout.OpenNetwork();
 
         // It takes the height the screen has left, which the screen's layout gives it.
-        WebView view = new(0, 0, layout.ContentWidth, 0, network, address);
+        WebView view = new(0, 0, layout.ContentWidth, 0, network, address)
+        {
+            AddressChanged = layout.Handler(Attribute(element, "onChange"))
+        };
         ControlNode node = layout.AddComponent(view);
         node.HorizontalAlignment = Alignment.Stretch;
         node.Height = LayoutNode.Star;

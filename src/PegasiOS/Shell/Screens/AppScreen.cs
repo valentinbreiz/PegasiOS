@@ -152,6 +152,13 @@ internal sealed class AppScreen : Screen
         if (dialogs?.Open is null)
         {
             base.Update();
+
+            // A finger that goes down beside the field that edits ends the editing.
+            PointerManager pointer = Gui.Pointer;
+            if (pointer.IsLeftButtonPressed)
+            {
+                _layout?.StopFieldsPressedOutside(pointer.X, pointer.Y, _keyboard);
+            }
         }
         else
         {
@@ -195,7 +202,7 @@ internal sealed class AppScreen : Screen
     }
 
     /// <summary>
-    /// Back leaves the dialog that is open, then hides the keyboard of a text area. With
+    /// Back leaves the dialog that is open, then hides the keyboard of a text area or a field. With
     /// neither, it runs the app's code when the layout names an event for it and the app
     /// answers it: the app then leaves its screen itself.
     /// </summary>
@@ -296,7 +303,7 @@ internal sealed class AppScreen : Screen
                 retitled = true;
             }
 
-            // A tap on a text area, or Back, shows or hides the keyboard.
+            // A tap on a text area or a field, Enter in a field, or Back, shows or hides the keyboard.
             bool keyboard = ShowKeyboard(layout);
             if (keyboard || retitled || layout.ChangedSincePlaced())
             {
@@ -404,11 +411,19 @@ internal sealed class AppScreen : Screen
             WasmApp app = new(_engine, module, layout, Package.Interfaces, Shell.Services, WriteLine);
             milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
-            // The app is whole: its layout goes on the screen, and its dialogs over it. The
-            // keyboard of its text areas, at the bottom, is updated before them: a key tapped
-            // reaches the text in the same pass.
-            _title = AddTitle(layout.ShownTitle);
-            if (layout.HasTextArea)
+            // The app is whole: its layout goes on the screen, under its title or over the whole
+            // panel, and its dialogs over it. The keyboard of its text areas and fields, at the
+            // bottom, is updated before them: a key tapped reaches the text in the same pass.
+            if (layout.FullScreen)
+            {
+                UseFullScreen(true);
+            }
+            else
+            {
+                _title = AddTitle(layout.ShownTitle);
+            }
+
+            if (layout.HasKeyboard)
             {
                 _keyboard = new TouchKeyboard(0, Height - TouchKeyboard.BoardHeight, Width);
                 _keyboard.Visible = false;
@@ -582,6 +597,7 @@ internal sealed class AppScreen : Screen
         _opening = false;
         EndProcess();
         RemoveComponents();
+        UseFullScreen(false);
     }
 
     private void EndProcess()

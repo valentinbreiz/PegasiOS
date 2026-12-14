@@ -256,10 +256,10 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 
 | Element | Attributes | Event | What the code does with it |
 |---|---|---|---|
-| `Screen`, the root | `title` | `onBack`, `onOpen` (the system gave the app a file to open: see [Opening a file](#opening-a-file)) | `App.Leave()`, `App.OpenedFile` |
+| `Screen`, the root | `title`, `fullScreen` (`true`: the screen takes the panel but the navigation bar, with no title and no status bar, and its elements touch its edges and each other) | `onBack`, `onOpen` (the system gave the app a file to open: see [Opening a file](#opening-a-file)) | `App.Leave()`, `App.OpenedFile` |
 | `Page`, of elements of the screen | `id`, `title` (what the top of the screen says while the page is shown) | | `Show`, and `SetText`, which sets its title |
 | `Label` | `id`, `text`, `color` (`text` or `dim`), `wrap` (`true`: a long text goes on several lines), `fill` (`true`: it takes the height the screen has left) | | `SetText` |
-| `Button` | `id`, `text` | `onClick` | `SetText` |
+| `Button` | `id`, `text`, or `icon` (one of the commands' pictures) in place of both: a square that shows it | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
 | `Row` | `id`, `label` (on the left), `text` (the value, on the right); or a `Switch` in it, in the place of its text | `onClick`: the row lights up under the finger and shows an arrow | `SetText`, which sets the value |
 | `Switch`, in a `Row` | `id`, `checked` (`true`: on at the start) | `onChange` | `Checked` |
@@ -268,16 +268,16 @@ A layout is in the format of Aura's layout files, with a `Screen` where Aura has
 | `CommandBar`, of one to five `Command` elements | `id`, `hidden` (`true`: not shown until the code shows it) | | `Show`, `Hide` |
 | `Command` | `id`, `icon`, `text` | `onClick` | `SetText`, `Enabled` |
 | `Dialog` | `id`, `title`, `text`, `accept`, `cancel` | `onAccept` | `Show`, `Hide`, `SetText` |
-| `TextField`, in a `Dialog` | `id` | | `GetText`, `SetText` |
+| `TextField`, in a `Dialog`, or on the screen, where a tap edits it with the keyboard at the bottom and its text selected | `id`, and on the screen `hint` (what it says while it is empty) | on the screen, `onSubmit`: Enter was typed. Back, or a tap elsewhere, gives back the text it held | `GetText`, `SetText` |
 | `TextArea`, a text of many lines, which takes the height the screen has left | `id` | `onChange`: keys changed the text | `GetText`, `SetText`, and `Storage.LoadText`, `Storage.SaveText` |
-| `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
+| `Stack`, of labels, buttons and fields | `orientation` (`vertical` or `horizontal`), `spacing`, `padding` (around them, 0 by default) | | |
 | `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
 | `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
-| `WebView`, a web page, which takes the height the screen has left | `id`, `address` (the page opened first) | | `SetText`, which opens an address, `GetText`, the address shown |
+| `WebView`, a web page, which takes the height the screen has left | `id`, `address` (the page opened first) | `onChange`: the page is at another address (a link, a redirect, a form) | `SetText`, which opens an address, `GetText`, the address shown |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
-The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`, see [A dialog](#a-dialog), and in a `TextArea`. A tap on the text of a `TextArea` puts the caret where the finger lands and brings up the keyboard at the bottom of the screen, under the app's `CommandBar`, which goes up with the rest of the screen, and Back hides it. A finger scrolls the text, and a keyboard plugged into the phone moves the caret with its arrows, Home, End, Page Up and Page Down.
+The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`, see [A dialog](#a-dialog), in a `TextField` on the screen and in a `TextArea`. A tap on a field on the screen brings up the keyboard with the field's text selected, as an address bar has it: a key replaces the text, a second tap puts the caret at its end, Enter keeps what was typed and raises `onSubmit`, and Back or a tap elsewhere hides the keyboard and gives back the text the field held. A tap on the text of a `TextArea` puts the caret where the finger lands and brings up the keyboard at the bottom of the screen, under the app's `CommandBar`, which goes up with the rest of the screen, and Back hides it. A finger scrolls the text, and a keyboard plugged into the phone moves the caret with its arrows, Home, End, Page Up and Page Down.
 
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
@@ -462,12 +462,24 @@ The system runs the cartridge, and only when the code says so. `RunFrames(frames
 
 ## A web page
 
-An app can show a web page: the system downloads it, runs its scripts and paints it, with [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework), an engine of HTML, CSS and JavaScript in C# that the kernel carries. `apps/Browser/` is one, in about 70 lines. What it takes:
+An app can show a web page: the system downloads it, runs its scripts and paints it, with [Meziantou.Framework.WebPlatform](https://github.com/meziantou/Meziantou.Framework), an engine of HTML, CSS and JavaScript in C# that the kernel carries. `apps/Browser/` is one, in about 130 lines. What it takes:
 
 - A `WebView` in the layout, with the address it opens first: `<WebView id="page" address="https://www.google.com/" />`. It takes the height the screen has left.
 - `<Uses interface="web" />` in the manifest. The interface has no function: asking for it is what lets the app's screen reach the network through a page, and the Store says so before it installs the app.
 
-The page needs nothing of the code once it is open. A finger taps it and drags it to scroll it, and once it was tapped, a keyboard plugged into the phone types in what has its focus. `SetText(address)` opens another page and `GetText()` gives the address shown, after its redirects. The page is laid out for a phone 336 pixels wide, two of the panel's pixels to one of the page's, and runs 40 ms on each pass of the phone's loop at most, so the phone answers while a page loads.
+The page needs nothing of the code once it is open. A finger taps it and drags it to scroll it, and once it was tapped, a keyboard plugged into the phone types in what has its focus. `SetText(address)` opens another page and `GetText()` gives the address shown, after its redirects; `onChange` says when that address changed. The Browser's screen is a browser's: `fullScreen="true"` on its `Screen`, then a horizontal `Stack` of a `Button` with the `refresh` icon and a `TextField` with a hint, and the `WebView` under them:
+
+```xml
+<Screen title="Browser" fullScreen="true">
+  <Stack orientation="horizontal" spacing="8" padding="12">
+    <Button icon="refresh" onClick="reload" />
+    <TextField id="address" hint="Search or type an address" onSubmit="go" />
+  </Stack>
+  <WebView id="page" address="https://www.google.com/" onChange="moved" />
+</Screen>
+```
+
+`go` opens what was typed, and `moved` puts the page's address back in the field. The page is laid out for a phone 336 pixels wide, two of the panel's pixels to one of the page's, and runs 40 ms on each pass of the phone's loop at most, so the phone answers while a page loads.
 
 ## The system's interfaces
 
@@ -638,7 +650,7 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 ## Not there yet
 
-- The keyboard on the screen anywhere but in a dialog's field and a `TextArea`: a `WebView` takes the keys of a keyboard plugged into the phone only.
+- The keyboard on the screen anywhere but in a `TextField` and a `TextArea`: a `WebView` takes the keys of a keyboard plugged into the phone only.
 - Bytes: `Storage` reads and writes texts of 64 KiB at most, and no picture or other file of bytes.
 - The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and loads the pages of a `WebView` for the app that has `web`. An app opens no connection itself.
 - Work while another screen is shown: an app that is not on the screen waits.

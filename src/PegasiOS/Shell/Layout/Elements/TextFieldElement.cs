@@ -5,7 +5,7 @@ using PegasiOS.Apps;
 
 namespace PegasiOS.Shell.Layout.Elements;
 
-/// <summary>A TextField of a Dialog of a layout: the text it holds, which a keyboard changes.</summary>
+/// <summary>A TextField of a layout, on the screen or in a Dialog: the text it holds, which a keyboard changes.</summary>
 internal sealed class TextFieldElement : AppElement
 {
     private readonly TextField _field;

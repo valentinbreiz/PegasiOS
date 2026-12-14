@@ -13,8 +13,8 @@ internal sealed class NavigationBar : Container
 {
     public const int BarHeight = 72;
 
-    private readonly NavigationButton _back;
-    private readonly NavigationButton _home;
+    private readonly GlyphButton _back;
+    private readonly GlyphButton _home;
 
     /// <summary>Called on a tap on Back.</summary>
     public Action? Back
@@ -40,8 +40,8 @@ internal sealed class NavigationBar : Container
     public NavigationBar(int y, int width) : base(0, y, width, BarHeight, "window.bar")
     {
         int third = width / 3;
-        _back = new NavigationButton(NavigationGlyph.Back, 0, 0, third, BarHeight);
-        _home = new NavigationButton(NavigationGlyph.Home, third, 0, width - (third * 2), BarHeight);
+        _back = new GlyphButton(ShellSkin.GetFrame("button.navigation.back"), ShellSkin.GetFrame("button.navigation.back.disabled"), 0, 0, third, BarHeight);
+        _home = new GlyphButton(ShellSkin.GetFrame("button.navigation.home"), ShellSkin.GetFrame("button.navigation.home.disabled"), third, 0, width - (third * 2), BarHeight);
         AddChild(_back);
         AddChild(_home);
     }
