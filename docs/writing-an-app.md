@@ -457,7 +457,7 @@ The system runs the cartridge, and only when the code says so. `RunFrames(frames
 - A cartridge is written for 60 frames a second. A timer runs once a pass of the phone's loop at most, which is less often: count the frames that are due with `Phone.Uptime`, as `Program.cs` of the game does, and run them in one call.
 - One call runs six frames at most. More stops the app.
 - The buttons are `Wasm4Buttons`: `X`, `Z`, `Left`, `Right`, `Up`, `Down`. The gamepad gives `PadButtons`, with `A` and `B` for its two action buttons: the code says which is which.
-- A cartridge that stops, or takes more than 3,333,333 instructions over a frame, stops the app. What it traces goes to the log, after the app's name.
+- A cartridge that stops stops the app. One that never returns from a frame holds the phone: a cartridge has no budget, so test it on your machine first. What it traces goes to the log, after the app's name.
 
 ## The system's interfaces
 

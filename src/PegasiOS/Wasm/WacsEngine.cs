@@ -15,13 +15,13 @@ namespace PegasiOS.Wasm;
 /// machine code: the kernel cannot generate any. A module runs in one of two of its
 /// interpreters:
 /// <list type="bullet">
-/// <item>the switch interpreter over a pre-decoded stream, with super-instructions. It cannot
-/// be entered while it runs, and counts nothing;</item>
+/// <item>the register interpreter, which turns each function into code for registers when
+/// the module is instantiated, over the switch interpreter for a function it leaves alone
+/// (one with exceptions or SIMD, for one). The fastest of WACS's interpreters. The host does
+/// not call the module back while it runs, and it counts nothing;</item>
 /// <item>the other one, slower, for a module the host calls back or gives a budget to
 /// (<see cref="WasmLoadOptions"/>).</item>
 /// </list>
-/// WACS 0.17 added a third, the register interpreter, a tier above the switch one. It counts
-/// nothing either, so no module of the phone runs in it.
 /// </summary>
 internal sealed class WacsEngine : IWasmEngine
 {
@@ -142,15 +142,16 @@ internal sealed class WacsEngine : IWasmEngine
     }
 
     /// <summary>A runtime in one of WACS's two modes. Validation reads the same of either.</summary>
-    private static WasmRuntime CreateRuntime(bool switchInterpreter)
+    private static WasmRuntime CreateRuntime(bool registerInterpreter)
     {
         // Both settings are read when a module is instantiated, which is when WACS compiles
-        // its functions for the switch interpreter.
+        // its functions for the register interpreter, and for the switch one under it those
+        // the register one leaves alone. The first turns the switch interpreter on as well.
         WasmRuntime runtime = new()
         {
-            UseSwitchRuntime = switchInterpreter
+            UseRegisterInterpreter = registerInterpreter
         };
-        runtime.ExecContext.Attributes.UseSwitchSuperInstructions = switchInterpreter;
+        runtime.ExecContext.Attributes.UseSwitchSuperInstructions = registerInterpreter;
         return runtime;
     }
 

@@ -13,8 +13,9 @@ namespace PegasiOS.Apps.Interfaces;
 /// runs beside the app's. The app says when a console runs and which buttons are held; it
 /// reaches nothing of the cartridge, and the cartridge nothing but its console.
 /// <para>
-/// A cartridge is held as an app is: its memory is the console's 64 KiB, and a frame runs
-/// <see cref="FrameBudget"/> instructions at most.
+/// A cartridge's memory is the console's 64 KiB. It has no budget: it runs in the engine's
+/// fastest interpreter, which counts nothing, so one that never returns from a frame holds
+/// the phone.
 /// </para>
 /// </summary>
 internal static class Wasm4Interface
@@ -23,12 +24,6 @@ internal static class Wasm4Interface
 
     /// <summary>The most frames one call runs: a tenth of a second of the game.</summary>
     public const int MaxFramesPerRun = Wasm4Console.FramesPerSecond / 10;
-
-    /// <summary>
-    /// The most instructions a cartridge may run in one frame, or when it starts. The frames
-    /// of one call can then run as many as one call into an app may.
-    /// </summary>
-    public const long FrameBudget = WasmApp.CallBudget / MaxFramesPerRun;
 
     /// <summary>The bits of the "wasm4-buttons" flags of apps/sdk/wit/pegasi.wit, in that order.</summary>
     private const int ActionBits = 0x03;

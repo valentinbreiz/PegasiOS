@@ -495,7 +495,7 @@ internal sealed class AppScreen : Screen
 
         WasmModule cartridge = Package.ReadModule(file);
         long start = Stopwatch.GetTimestamp();
-        Wasm4Console console = new(_engine, cartridge, WriteLine, Wasm4Interface.FrameBudget);
+        Wasm4Console console = new(_engine, cartridge, WriteLine);
         long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
         Log.WriteString("[PegasiOS] app ");
