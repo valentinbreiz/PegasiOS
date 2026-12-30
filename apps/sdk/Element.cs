@@ -18,11 +18,21 @@ public readonly struct Element
     /// <summary>The number the system knows the element by, for a function of another interface that takes an element.</summary>
     internal uint Number => _number;
 
-    /// <summary>The row selected in a ListBox, from 0, or -1 for none. Setting it raises no event.</summary>
+    /// <summary>
+    /// The row selected in a ListBox, or the color chosen in a Swatches, from 0, or -1 for none.
+    /// Setting it raises no event.
+    /// </summary>
     public int SelectedIndex
     {
         get => AppImports.SelectedIndex(_number);
         set => AppImports.Select(_number, value);
+    }
+
+    /// <summary>Whether a Switch is on. Setting it raises no event.</summary>
+    public bool Checked
+    {
+        get => AppImports.Checked(_number);
+        set => AppImports.SetChecked(_number, value);
     }
 
     /// <summary>The buttons of a GamePad that are held now, by a finger or by a key.</summary>
@@ -51,15 +61,17 @@ public readonly struct Element
 
     /// <summary>
     /// Sets what a Label, a Button or a Command says, the value on the right of a Row, the
-    /// text a TextField holds, what a Dialog says under its title, what a ListBox says while
-    /// it has no row, or the title the screen has while a Page is shown.
+    /// text a TextField or a TextArea holds, what a Dialog says under its title, what a ListBox
+    /// says while it has no row, or the title the screen has while a Page is shown. A text is
+    /// 4096 bytes of UTF-8 at most, and 64 KiB for a TextArea, which then has its caret at its
+    /// start.
     /// </summary>
     public void SetText(string text)
     {
         AppImports.SetText(_number, text);
     }
 
-    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextField, what was typed.</summary>
+    /// <summary>What <see cref="SetText" /> sets, as it is now: in a TextField or a TextArea, what was typed.</summary>
     public string GetText()
     {
         return AppImports.Text(_number);
@@ -92,6 +104,22 @@ public readonly struct Element
     public void AddRows(List<ListRow> rows)
     {
         AppImports.AddRows(_number, rows.ToArray());
+    }
+
+    /// <summary>
+    /// Sets the colors of a Swatches, each its red, green and blue, a byte each: 0xRRGGBB. It
+    /// chooses none. More colors than the Swatches has room for (its rows, five colors a row)
+    /// stops the app.
+    /// </summary>
+    public void SetColors(List<int> colors)
+    {
+        uint[] values = new uint[colors.Count];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = (uint)colors[i];
+        }
+
+        AppImports.SetColors(_number, values);
     }
 
     /// <summary>Scrolls a ListBox no further than it takes to show a row whole.</summary>

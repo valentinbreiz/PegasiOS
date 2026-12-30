@@ -19,7 +19,7 @@
     same release.
   -->
   <PropertyGroup>
-    <PegasiWacsVersion>0.16.14</PegasiWacsVersion>
+    <PegasiWacsVersion>0.18.1</PegasiWacsVersion>
   </PropertyGroup>
 
   <PropertyGroup>

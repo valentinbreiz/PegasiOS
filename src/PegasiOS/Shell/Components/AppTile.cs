@@ -1,9 +1,8 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
-using System.Drawing;
 using Aura.UI;
+using Aura.UI.Drawing;
 using Aura.UI.Touch;
-using Cosmos.Kernel.System.Graphics;
 
 namespace PegasiOS.Shell.Components;
 
@@ -11,7 +10,7 @@ namespace PegasiOS.Shell.Components;
 /// An entry of the home screen: an icon, which is a frame of the shell's skin with the first
 /// letter of the name over it, and the name under it. A tap opens what it stands for.
 /// </summary>
-internal sealed class AppTile : TouchButton
+internal sealed class AppTile : Button
 {
     public const int TileWidth = 176;
     public const int TileHeight = 196;
@@ -20,31 +19,27 @@ internal sealed class AppTile : TouchButton
     private const int LetterScale = 2;
     private const int CaptionGap = 12;
 
-    private readonly Canvas _letter;
+    /// <summary>The first letter of the name, drawn on the icon.</summary>
+    private readonly string _letter;
 
     /// <param name="iconFrame">The frame of the skin the icon is drawn with while the tile is at rest.</param>
-    public AppTile(string name, string iconFrame, int x, int y)
-        : base(name, x, y, TileWidth, TileHeight, iconFrame, "button.tile.pressed")
+    public AppTile(string name, string iconFrame)
+        : base(name, 0, 0, TileWidth, TileHeight, iconFrame, "button.tile.pressed")
     {
-        // The letter at the font's size, stretched when the tile is drawn.
-        string letter = name.Substring(0, 1);
-        _letter = new Canvas(Gui.Font.MeasureString(letter), Gui.Font.Height);
-        _letter.Clear(Color.Transparent);
-        _letter.DrawString(letter, Gui.Font, Palette.Text, 0, 0);
+        _letter = name.Substring(0, 1);
     }
 
-    public override void Draw()
+    public override void Paint(Painter painter, int top)
     {
-        Clear(Color.Transparent);
-
         // The tile's frame is its icon's: it covers the icon and not the name under it.
         int iconX = (Width - IconSize) / 2;
-        DrawFrame(Frame, iconX, 0, IconSize, IconSize);
+        painter.DrawFrame(OwnFrame, iconX, top, IconSize, IconSize);
 
-        int letterWidth = _letter.Width * LetterScale;
-        int letterHeight = _letter.Height * LetterScale;
-        GetBuffer().DrawCanvas(_letter, iconX + ((IconSize - letterWidth) / 2), (IconSize - letterHeight) / 2, letterWidth, letterHeight);
+        // The letter twice the font's size, in the middle of the icon.
+        int letterWidth = TextDrawing.MeasureString(Gui.Font, _letter, LetterScale);
+        int letterHeight = Gui.Font.Height * LetterScale;
+        TextDrawing.DrawString(painter.Canvas, _letter, Gui.Font, Theme.Colors.Text, iconX + ((IconSize - letterWidth) / 2), top + ((IconSize - letterHeight) / 2), LetterScale);
 
-        DrawString(Text, Gui.Font, Palette.Text, (Width - Gui.Font.MeasureString(Text)) / 2, IconSize + CaptionGap);
+        painter.DrawText(Text, Gui.Font, Theme.Colors.Text, (Width - Gui.Font.MeasureString(Text)) / 2, top + IconSize + CaptionGap);
     }
 }

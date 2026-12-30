@@ -3,9 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using Aura.UI.Components;
-using Aura.UI.Layout;
-using Aura.UI.Touch;
+using Aura.UI.Screens;
 using Cosmos.Kernel.System.Diagnostics;
 using PegasiOS.Apps;
 using PegasiOS.Apps.Interfaces;
@@ -19,40 +17,29 @@ namespace PegasiOS.Shell.Screens;
 /// An app of a package, on the screen: the system draws its layout, and its code, a
 /// WebAssembly module, answers the layout's events and its own timers. The app is loaded when
 /// its screen is first opened, runs while the screen is shown and waits where it was while
-/// another one is. It is a process the Task Manager lists, and can end.
+/// another one is, after Home for one. Back from its main page ends it. It is a process the
+/// Task Manager lists, and can end.
 /// <para>
 /// The code of a package that was installed is validated the first time it is read since the
-/// kernel started, which takes seconds: the screen says that the app is opening first, in a
-/// frame of its own.
+/// kernel started, which makes the opening wait: the screen says that the app is opening
+/// first, in a frame of its own.
 /// </para>
 /// <para>
 /// An app whose code stops (a trap, a call the system refused) keeps its last picture, with
 /// the reason under it: the shell goes on. Opening it again starts it again.
 /// </para>
 /// <para>
-/// While a dialog of the app's layout is open, the screen shows a layer with it and nothing
-/// else takes the finger. Back leaves the dialog first, then is the app's when its layout
-/// names an event for it, and leaves the screen otherwise.
+/// The kit's view (<see cref="PhoneView"/>) shows the layout, its dialogs and the keyboard, and
+/// gives Back to the first of them that takes it. When none does, the shell leaves the screen
+/// and the app ends, as the app's own leave does.
 /// </para>
 /// </summary>
 internal sealed class AppScreen : Screen
 {
-    /// <summary>How many characters of the font fit across the screen's content.</summary>
-    private const int NoticeColumns = 42;
-
-    /// <summary>The most lines the reason an app is not running takes on the screen. The log has all of it.</summary>
-    private const int NoticeLines = 4;
 
     private readonly IWasmEngine _engine = WasmEngines.Create();
 
-    private AppLayout? _layout;
     private WasmApp? _app;
-
-    /// <summary>The title at the top of the app's screen: the layout's, or the one of the page it shows.</summary>
-    private ScaledLabel? _title;
-
-    /// <summary>What shows the layout's dialogs over the screen, null for a layout that has none.</summary>
-    private DialogLayer? _dialogs;
 
     /// <summary>
     /// True once the screen tried to load its app, until the app is unloaded: a failed load is
@@ -65,6 +52,9 @@ internal sealed class AppScreen : Screen
 
     /// <summary>The screen says that the app is opening: its code is read in the next pass.</summary>
     private bool _opening;
+
+    /// <summary>The file the system gives the app to open once it is loaded, null for none.</summary>
+    private string? _fileToOpen;
 
     /// <summary>The package the app is of.</summary>
     public AppPackage Package { get; }
@@ -82,102 +72,40 @@ internal sealed class AppScreen : Screen
         Dispose();
     }
 
+    /// <summary>
+    /// Gives the app a file to open, at once when it is loaded and once it is otherwise: the
+    /// screen is the one shown by then.
+    /// </summary>
+    /// <param name="path">The file's path on the phone's volume.</param>
+    public void OpenFile(string path)
+    {
+        _fileToOpen = path;
+        GiveFile();
+    }
+
+    /// <summary>
+    /// Back left the app's main page: the app ends, and starts afresh the next time its
+    /// screen is opened.
+    /// </summary>
+    public override void Left()
+    {
+        if (Process is not null)
+        {
+            Log.WriteString("[PegasiOS] app ");
+            Log.WriteString(Package.Name);
+            Log.WriteString(": ended by Back\n");
+        }
+
+        Unload();
+    }
+
     /// <summary>An app that stopped, or could not be loaded, is tried again when its screen is opened again.</summary>
     public override void Shown()
     {
         if (_loaded && _app is null)
         {
             Unload();
-            return;
         }
-
-        // The shell showed every component the screen holds: what was hidden is hidden again.
-        _layout?.HideHidden();
-        _dialogs?.Arrange();
-    }
-
-    /// <summary>
-    /// The components take the finger, and their events run the app's code. While a dialog is
-    /// open, it is the only one that does.
-    /// </summary>
-    public override void Update()
-    {
-        DialogLayer? dialogs = _dialogs;
-        if (dialogs?.Open is null)
-        {
-            base.Update();
-        }
-        else
-        {
-            dialogs.Update();
-        }
-
-        Settle();
-    }
-
-    /// <summary>While a dialog is open, only its layer is drawn again: what changes under it shows when it closes.</summary>
-    public override bool RefreshDirty()
-    {
-        DialogLayer? dialogs = _dialogs;
-        if (dialogs?.Open is null)
-        {
-            return base.RefreshDirty();
-        }
-
-        bool dirty = IsDirty() || ForceDirty;
-        dirty |= dialogs.RefreshDirty();
-        if (dirty)
-        {
-            MarkDirty();
-        }
-
-        return dirty;
-    }
-
-    public override void Draw()
-    {
-        DialogLayer? dialogs = _dialogs;
-        if (dialogs?.Open is null)
-        {
-            base.Draw();
-            return;
-        }
-
-        // The layer covers the screen, with the screen as it was when the dialog opened.
-        dialogs.Draw(this);
-        dialogs.MarkCleaned();
-    }
-
-    /// <summary>
-    /// Back leaves the dialog that is open. With none, it runs the app's code when the layout
-    /// names an event for it and the app answers it: the app then leaves its screen itself.
-    /// </summary>
-    public override bool TakesBack()
-    {
-        WasmApp? app = _app;
-        AppLayout? layout = _layout;
-        if (app is null || layout is null)
-        {
-            return false;
-        }
-
-        Dialog? open = layout.OpenDialog;
-        if (open is not null)
-        {
-            open.Cancel();
-            Settle();
-            return true;
-        }
-
-        string? back = layout.BackEvent;
-        if (back is null || !app.HasAction(back))
-        {
-            return false;
-        }
-
-        app.Raise(back);
-        Settle();
-        return true;
     }
 
     public override void Tick(DateTime now)
@@ -188,15 +116,14 @@ internal sealed class AppScreen : Screen
             {
                 // Reading the code will take seconds: a frame says so first.
                 _opening = true;
-                Add(new Label($"Opening {Package.DisplayName}...", Palette.DimText, 0, 0), Alignment.Start);
-                Arrange();
+                ShowNotice($"Opening {Package.DisplayName}...");
                 return;
             }
 
             if (_opening)
             {
                 _opening = false;
-                RemoveComponents();
+                RemoveAll();
             }
 
             _loaded = true;
@@ -207,20 +134,17 @@ internal sealed class AppScreen : Screen
         if (_app is not null)
         {
             _app.Tick(Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
-            Settle();
+            Refresh();
         }
     }
 
     /// <summary>
-    /// Does what the app's code asked for or caused while it ran, once it has returned: the
-    /// app stopped, the app asked for its own end, a component wants another size, a dialog was
-    /// opened or closed, or the app asked to leave its screen.
+    /// Does what the app's code asked for or caused while it ran, once it has returned: the app
+    /// stopped, asked for its own end, changed what its screen shows, or asked to leave it.
     /// </summary>
-    private void Settle()
+    public override void Refresh()
     {
-        WasmApp? app = _app;
-        AppLayout? layout = _layout;
-        if (app is null || layout is null)
+        if (_app is not WasmApp app)
         {
             return;
         }
@@ -236,21 +160,8 @@ internal sealed class AppScreen : Screen
         }
         else
         {
-            // The page shown may be another, with a title of its own.
-            bool retitled = false;
-            if (_title is ScaledLabel title && title.Text != layout.ShownTitle)
-            {
-                title.Text = layout.ShownTitle;
-                retitled = true;
-            }
-
-            if (retitled || layout.ChangedSincePlaced())
-            {
-                Place(layout);
-            }
-
-            ShowDialogs(layout);
-            if (layout.LeaveRequested)
+            base.Refresh();
+            if (Screen is ScreenLayout { LeaveRequested: true } layout)
             {
                 layout.LeaveRequested = false;
                 Shell.Leave(this);
@@ -258,33 +169,34 @@ internal sealed class AppScreen : Screen
         }
     }
 
-    /// <summary>Puts the layer over the screen with the dialog the layout has open, or takes it off.</summary>
-    private void ShowDialogs(AppLayout layout)
+    /// <summary>Gives the app the file it has to open, once it is loaded and started. Nothing for none.</summary>
+    private void GiveFile()
     {
-        DialogLayer? dialogs = _dialogs;
-        Dialog? wanted = layout.OpenDialog;
-        if (dialogs is null || ReferenceEquals(wanted, dialogs.Open))
+        string? path = _fileToOpen;
+        WasmApp? app = _app;
+        ScreenLayout? layout = Screen;
+        if (path is null || app is null || layout is null)
         {
             return;
         }
 
-        dialogs.Hide();
-        if (wanted is not null)
-        {
-            // The screen as it is now, without the layer, for the layer to dim.
-            base.Draw();
-            dialogs.Show(wanted, GetBuffer());
-        }
+        _fileToOpen = null;
+        Log.WriteString("[PegasiOS] app ");
+        Log.WriteString(Package.Name);
+        Log.WriteString(": opens ");
+        Log.WriteString(path);
+        Log.WriteString("\n");
 
-        MarkDirty();
+        app.Open(path, layout.OpenEvent);
+        Refresh();
     }
 
     private void Load()
     {
-        AppLayout? layout = null;
+        ScreenLayout? layout = null;
         try
         {
-            layout = AppLayout.Parse(Package.Layout, Package.ReadLayout(), ContentWidth, LoadCartridge);
+            layout = ScreenLayout.Parse(Package.Layout, Package.ReadLayout(), ContentWidth, new GameElements(LoadCartridge).Build);
 
             // The code of an installed package is validated here, the first time it is read.
             bool validated = Package.IsValidated;
@@ -304,30 +216,12 @@ internal sealed class AppScreen : Screen
             WasmApp app = new(_engine, module, layout, Package.Interfaces, Shell.Services, WriteLine);
             milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
-            // The app is whole: its layout goes on the screen, and its dialogs over it.
-            _title = AddTitle(layout.ShownTitle);
-            foreach (Component component in layout.Components)
-            {
-                AddChild(component);
-            }
-
-            foreach (LayoutNode node in layout.Nodes)
-            {
-                AddNode(node);
-            }
-
-            if (layout.Dialogs.Count > 0)
-            {
-                _dialogs = new DialogLayer(Width, Height, layout.Dialogs);
-                AddChild(_dialogs);
-            }
-
-            Place(layout);
-
-            _layout = layout;
+            // The app is whole: its layout goes on the screen.
+            Show(layout);
             _app = app;
             layout.Event = app.Raise;
-            Process = Shell.Processes.Start(layout.Title, End, Show);
+            layout.Answers = app.HasAction;
+            Process = Shell.Processes.Start(layout.Title, End, () => Shell.Open(this));
             Shell.Processes.Foreground = Process;
 
             Log.WriteString("[PegasiOS] app ");
@@ -353,14 +247,15 @@ internal sealed class AppScreen : Screen
             }
 
             // What the app's start showed, hid or opened is in place for the first picture.
-            Settle();
+            Refresh();
+            GiveFile();
         }
         catch (Exception ex)
         {
             // A missing file, a wrong layout, a cartridge that was not loaded, an interface
             // the system does not have, a module that is not valid or imports what its package
             // was not granted. A layout that was built and never reached the screen is freed.
-            if (_layout is null)
+            if (Screen is null)
             {
                 layout?.Dispose();
             }
@@ -385,7 +280,7 @@ internal sealed class AppScreen : Screen
 
         WasmModule cartridge = Package.ReadModule(file);
         long start = Stopwatch.GetTimestamp();
-        Wasm4Console console = new(_engine, cartridge, WriteLine, Wasm4Interface.FrameBudget);
+        Wasm4Console console = new(_engine, cartridge, WriteLine);
         long milliseconds = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 
         Log.WriteString("[PegasiOS] app ");
@@ -416,17 +311,11 @@ internal sealed class AppScreen : Screen
         Shell.Close(this);
     }
 
-    private void Show()
-    {
-        Shell.Open(this);
-    }
-
     /// <summary>Ends the app for good, with the reason on the screen and in the log. Its last picture stays.</summary>
     private void Stop(string what, string reason)
     {
         _app = null;
         _ending = false;
-        _dialogs?.Hide();
         EndProcess();
 
         Log.WriteString("[PegasiOS] app ");
@@ -436,23 +325,18 @@ internal sealed class AppScreen : Screen
         Log.WriteString(reason);
         Log.WriteString("\n");
 
-        string notice = string.Join('\n', TextLines.Wrap(what + reason, NoticeColumns, NoticeLines));
-        Add(new Label(notice, Palette.DimText, 0, 0), Alignment.Start);
-        Arrange();
+        ShowNotice(what + reason);
     }
 
     /// <summary>Drops the app and its components: the screen is as before it was first opened.</summary>
     private void Unload()
     {
         _app = null;
-        _layout = null;
-        _title = null;
-        _dialogs = null;
         _loaded = false;
         _ending = false;
         _opening = false;
         EndProcess();
-        RemoveComponents();
+        RemoveAll();
     }
 
     private void EndProcess()
@@ -462,12 +346,6 @@ internal sealed class AppScreen : Screen
             Shell.Processes.Remove(Process);
             Process = null;
         }
-    }
-
-    private void Place(AppLayout layout)
-    {
-        Arrange();
-        layout.MarkPlaced();
     }
 
     private void WriteLine(string line)

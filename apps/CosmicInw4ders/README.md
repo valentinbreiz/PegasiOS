@@ -11,7 +11,7 @@ Apps on PegasiOS are WebAssembly modules: code the kernel can run without trusti
 
 The game is not ported: its cartridge is the file wasm4.org plays. It comes in an app like any other, whose own code, in C#, is the console around it: the gamepad, and what has the cartridge run.
 
-Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space bar, Z or C. Back leaves the game, which waits where it was. The line under the console's screen says how fast the game runs.
+Play with a finger on the gamepad, or on a keyboard: the arrows, X or the space bar, Z or C. Home leaves the game, which waits where it was, and Back ends it. The line under the console's screen says how fast the game runs.
 
 The app's code is about 170 lines of C#, which make a module of 37 KB beside a cartridge of 33 KB. The console has no sound yet, and what a cartridge saves is lost when its app ends.
 

@@ -4,6 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Aura.UI;
+using Aura.UI.Components;
+using Aura.UI.Input;
+using Aura.UI.Touch;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -13,6 +16,7 @@ using PegasiOS.Hardware;
 using PegasiOS.Network;
 using PegasiOS.Packages;
 using PegasiOS.Processes;
+using PegasiOS.Settings;
 using PegasiOS.Shell.Components;
 using PegasiOS.Shell.Screens;
 using PegasiOS.Storage;
@@ -25,7 +29,7 @@ namespace PegasiOS.Shell;
 /// per pass and Draw when Update says the picture changed. The shell also keeps the phone's
 /// processes, and counts for each app the time the screen shown takes.
 /// <para>
-/// A function of the system that takes seconds (an install) keeps the loop waiting: it has
+/// A function of the system that takes a while (an install) keeps the loop waiting: it has
 /// the shell put the screen on the panel itself, with <see cref="ShowFrame"/>, to show how
 /// far it is.
 /// </para>
@@ -53,13 +57,20 @@ internal sealed class PhoneShell
     /// <summary>What <see cref="PackageManager.Revision"/> was when the screens and the tiles were last made.</summary>
     private int _packagesRevision = -1;
 
+    /// <summary>What <see cref="PhoneSettings.Revision"/> was when the shell last took the settings.</summary>
+    private int _settingsRevision;
+
     /// <summary>The screens opened, in order; the last one is shown. The home screen is always first.</summary>
     private readonly List<Screen> _history = [];
 
     private int _minute = -1;
-    private int _pointerX = -1;
-    private int _pointerY = -1;
-    private bool _pressed;
+
+    /// <summary>
+    /// Where the pointer is, which stands in for the finger on a machine without a touchscreen.
+    /// It is nowhere until the first pass.
+    /// </summary>
+    private readonly PointerMark _mark = new(-1, -1, TouchRadius, RingThickness, PressedRingThickness, Theme.Colors.Text);
+
     private bool _drawn;
 
     public int Width { get; }
@@ -84,13 +95,21 @@ internal sealed class PhoneShell
 
     private Screen Current => _history[_history.Count - 1];
 
-    public PhoneShell(Canvas canvas, PhoneFacts facts, INetwork network, IFileStore storage, PackageManager packages)
+    /// <summary>The phone's settings, which the shell takes at the end of each pass they changed in.</summary>
+    public PhoneSettings Settings { get; }
+
+    public PhoneShell(Canvas canvas, PhoneFacts facts, PhoneSettings settings, INetwork network, IFileStore storage, PackageManager packages)
     {
         _canvas = canvas;
         _packages = packages;
         Width = canvas.Width;
         Height = canvas.Height;
-        Services = new PhoneServices(Processes, facts, network, storage, packages, ShowFrame);
+        Settings = settings;
+        Services = new PhoneServices(Processes, facts, settings, network, storage, packages, ShowFrame);
+
+        // The skin in the accent the settings have, before any component is drawn.
+        ShellSkin.UseAccent(settings.Accent);
+        _settingsRevision = settings.Revision;
 
         _statusBar = new StatusBar(Width);
         _navigationBar = new NavigationBar(Height - NavigationBar.BarHeight, Width)
@@ -127,19 +146,21 @@ internal sealed class PhoneShell
 
     /// <summary>
     /// Back was pressed: the screen shown does what it has to do of it, and when it has
-    /// nothing, the shell returns to the screen it was opened from. Nothing on the home screen.
+    /// nothing, the shell leaves it. Nothing on the home screen.
     /// </summary>
     public void Back()
     {
-        if (_history.Count > 1 && !Current.TakesBack())
+        if (_history.Count > 1 && !Current.TakeBack())
         {
             Leave(Current);
         }
     }
 
     /// <summary>
-    /// Returns from a screen to the one it was opened from, without asking it. Nothing when it
-    /// is not the one shown, or is the home screen.
+    /// Back leaves a screen from its main page, without asking it: the shell returns to the
+    /// screen it was opened from, and the screen left is told, so an app ends. Home, or a
+    /// screen opened over it, leaves an app where it was. Nothing when the screen is not the
+    /// one shown, or is the home screen.
     /// </summary>
     public void Leave(Screen screen)
     {
@@ -148,20 +169,25 @@ internal sealed class PhoneShell
             return;
         }
 
-        Current.Visible = false;
-        _history.RemoveAt(_history.Count - 1);
+        HideCurrent();
+        screen.Left();
         Show(Current);
     }
 
     /// <summary>
-    /// Takes a screen out of the history, for an app that ended: the shell leaves it when it
-    /// is the one shown, else Back will not return to it.
+    /// Takes a screen out of the history, for an app that ended: the shell returns to the
+    /// screen it was opened from when it is the one shown, else Back will not return to it.
     /// </summary>
     public void Close(Screen screen)
     {
         if (ReferenceEquals(screen, Current))
         {
-            Leave(screen);
+            if (_history.Count > 1)
+            {
+                HideCurrent();
+                Show(Current);
+            }
+
             return;
         }
 
@@ -195,11 +221,12 @@ internal sealed class PhoneShell
     /// <summary>
     /// Takes the pointer and the keys, lets the bars and the screen shown react, and moves the clock.
     /// </summary>
+    /// <param name="utc">The time of the phone's clock, which is UTC: the shell shows it in the phone's time zone.</param>
     /// <returns>True when the picture changed and Draw has to run.</returns>
-    public bool Update(DateTime now)
+    public bool Update(DateTime utc)
     {
-        PointerManager pointer = Gui.Pointer;
-        pointer.Update();
+        DateTime now = Settings.LocalTime(utc);
+        Gui.Pointer.Update();
         KeyboardInput.Update();
 
         // The app shown is the one that runs: what its screen takes in a pass, here and when
@@ -218,10 +245,19 @@ internal sealed class PhoneShell
         {
         }
 
+        // What the app shown changed of the settings, before the clock is written in the way
+        // they say: a time zone or a format is in force on the frame that follows the change.
+        if (Settings.Revision != _settingsRevision)
+        {
+            _settingsRevision = Settings.Revision;
+            ApplySettings();
+            now = Settings.LocalTime(utc);
+        }
+
         if (now.Minute != _minute)
         {
             _minute = now.Minute;
-            _statusBar.Time = Clock.Time(now);
+            _statusBar.Time = Clock.Time(now, Settings.Clock24);
         }
 
         // A tap on a bar may have opened another screen: this one's turn is over then.
@@ -234,27 +270,23 @@ internal sealed class PhoneShell
 
         // What the app's code did to the phone's packages while it ran, once it has returned.
         SyncApps();
-        AppPackage? asked = _packages.TakeOpenRequest();
-        AppScreen? opened = asked is null ? null : ScreenOf(asked);
+        OpenRequest? asked = _packages.TakeOpenRequest();
+        AppScreen? opened = asked is null ? null : ScreenOf(asked.Package);
         if (opened is not null)
         {
             Open(opened);
+            if (asked?.File is string file)
+            {
+                opened.OpenFile(file);
+            }
         }
 
         // Not a short-circuit: each call marks its container.
         bool changed = !_drawn;
-        changed |= _statusBar.RefreshDirty();
-        changed |= Current.RefreshDirty();
-        changed |= _navigationBar.RefreshDirty();
-
-        if (pointer.X != _pointerX || pointer.Y != _pointerY || pointer.IsLeftButtonDown != _pressed)
-        {
-            _pointerX = pointer.X;
-            _pointerY = pointer.Y;
-            _pressed = pointer.IsLeftButtonDown;
-            changed = true;
-        }
-
+        changed |= _statusBar.HasChanged();
+        changed |= Current.HasChanged();
+        changed |= _navigationBar.HasChanged();
+        changed |= _mark.Follow();
         return changed;
     }
 
@@ -279,9 +311,9 @@ internal sealed class PhoneShell
     public void ShowFrame()
     {
         // Not a short-circuit: each call marks its container.
-        bool changed = _statusBar.RefreshDirty();
-        changed |= Current.RefreshDirty();
-        changed |= _navigationBar.RefreshDirty();
+        bool changed = _statusBar.HasChanged();
+        changed |= Current.HasChanged();
+        changed |= _navigationBar.HasChanged();
         if (changed)
         {
             Gui.Windows.DrawWindows();
@@ -322,10 +354,29 @@ internal sealed class PhoneShell
         _home.SetApps(_apps);
     }
 
+    /// <summary>
+    /// Takes the settings that changed: the skin in their accent, Start as they say, and the
+    /// clock written again in their time zone and their way of counting.
+    /// </summary>
+    private void ApplySettings()
+    {
+        ShellSkin.UseAccent(Settings.Accent);
+        _home.ApplySettings();
+        _minute = -1;
+
+        // The skin's sheet may have changed under every component, those of the screens that
+        // are not shown too: each is drawn again the next time it shows.
+        List<Component> components = Component.Components;
+        for (int i = 0; i < components.Count; i++)
+        {
+            components[i].MarkDirty();
+        }
+    }
+
     /// <summary>Marks where the finger is on the frame that was composed, and puts the frame on the panel.</summary>
     private void Present()
     {
-        DrawTouch();
+        _mark.Draw(_canvas);
         _canvas.Display();
         _drawn = true;
     }
@@ -344,10 +395,15 @@ internal sealed class PhoneShell
         return null;
     }
 
+    /// <summary>Hides the screen shown and takes it off the history: the one it was opened from is shown next.</summary>
+    private void HideCurrent()
+    {
+        Current.Visible = false;
+        _history.RemoveAt(_history.Count - 1);
+    }
+
     private void Show(Screen screen)
     {
-        // Shown after it is shown: showing a screen shows every component it holds, and the
-        // screen then hides the ones that were hidden.
         screen.Visible = true;
         screen.Shown();
         screen.MarkDirty();
@@ -368,19 +424,5 @@ internal sealed class PhoneShell
 
         Back();
         return true;
-    }
-
-    /// <summary>
-    /// Marks the pointer, which stands in for the finger on a machine without a touchscreen:
-    /// a ring, thicker while it presses. A ring and not a disc, so the component under the
-    /// finger stays visible.
-    /// </summary>
-    private void DrawTouch()
-    {
-        int thickness = _pressed ? PressedRingThickness : RingThickness;
-        for (int i = 0; i < thickness; i++)
-        {
-            _canvas.DrawCircle(Palette.Text, _pointerX, _pointerY, TouchRadius - i);
-        }
     }
 }

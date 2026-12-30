@@ -8,10 +8,11 @@
     <!-- The PinePhone is an ARM64 device: a bare `dotnet build` targets it; an explicit -r still wins. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-arm64</RuntimeIdentifier>
     <!-- A kernel is published trimmed, not through PublishAot, so the defaults of an application
-         with a JIT stay in place. WACS validates a module with FluentValidation, which compiles
-         expression trees: with those defaults System.Linq.Expressions builds its delegates from
-         generic thunks the kernel image holds no code for, and loading a module throws. These
-         are the two values a NativeAOT publish sets. -->
+         with a JIT stay in place. These are the two values a NativeAOT publish sets: the kernel
+         cannot generate code, and a library that asks is told so. They came with WACS 0.16,
+         which validated a module with FluentValidation: its expression trees, with those
+         defaults, built their delegates from generic thunks the kernel image held no code for,
+         and loading a module threw. WACS 0.18 validates with rules of its own. -->
     <DynamicCodeSupport>false</DynamicCodeSupport>
   </PropertyGroup>
 

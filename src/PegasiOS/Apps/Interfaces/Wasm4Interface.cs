@@ -1,6 +1,7 @@
 // This code is licensed under the BSD 3-Clause license (see LICENSE for details)
 
 using System;
+using Aura.UI.Screens;
 using PegasiOS.Apps.Abi;
 using PegasiOS.Wasm;
 using PegasiOS.Wasm4;
@@ -13,8 +14,9 @@ namespace PegasiOS.Apps.Interfaces;
 /// runs beside the app's. The app says when a console runs and which buttons are held; it
 /// reaches nothing of the cartridge, and the cartridge nothing but its console.
 /// <para>
-/// A cartridge is held as an app is: its memory is the console's 64 KiB, and a frame runs
-/// <see cref="FrameBudget"/> instructions at most.
+/// A cartridge's memory is the console's 64 KiB. It has no budget: it runs in the engine's
+/// fastest interpreter, which counts nothing, so one that never returns from a frame holds
+/// the phone.
 /// </para>
 /// </summary>
 internal static class Wasm4Interface
@@ -23,12 +25,6 @@ internal static class Wasm4Interface
 
     /// <summary>The most frames one call runs: a tenth of a second of the game.</summary>
     public const int MaxFramesPerRun = Wasm4Console.FramesPerSecond / 10;
-
-    /// <summary>
-    /// The most instructions a cartridge may run in one frame, or when it starts. The frames
-    /// of one call can then run as many as one call into an app may.
-    /// </summary>
-    public const long FrameBudget = WasmApp.CallBudget / MaxFramesPerRun;
 
     /// <summary>The bits of the "wasm4-buttons" flags of apps/sdk/wit/pegasi.wit, in that order.</summary>
     private const int ActionBits = 0x03;
@@ -39,7 +35,7 @@ internal static class Wasm4Interface
     /// The element the app has that number for, from the function the app called: it throws a
     /// <see cref="WasmException"/> for a number the app was never given.
     /// </param>
-    public static WasmImports Create(Func<int, string, AppElement> element)
+    public static WasmImports Create(Func<int, string, ScreenElement> element)
     {
         WasmImports imports = new(AppAbi.Interface(Name));
 
@@ -48,7 +44,7 @@ internal static class Wasm4Interface
         return imports;
     }
 
-    private static int Run(AppElement element, int frames, int buttons)
+    private static int Run(ScreenElement element, int frames, int buttons)
     {
         // As the app's code counts them: a count below none is its mistake, not four billion frames.
         if (frames < 0 || frames > MaxFramesPerRun)
@@ -64,15 +60,13 @@ internal static class Wasm4Interface
         // The flags have the six buttons one after the other, and the console's byte has its
         // four directions in its high bits.
         Wasm4Buttons held = (Wasm4Buttons)((buttons & ActionBits) | ((buttons & DirectionBits) << 2));
-        try
+        if (element is not ICartridgeScreen screen)
         {
-            element.RunFrames(frames, held);
-        }
-        catch (AppException ex)
-        {
-            throw new WasmException($"wasm4.run: {ex.Message}");
+            throw new WasmException($"wasm4.run: {element.Kind} '{element.Id}' has no cartridge.");
         }
 
-        return 0;
+        return screen.RunFrames(frames, held) is string fault
+            ? throw new WasmException($"wasm4.run: the cartridge stopped: {fault}")
+            : 0;
     }
 }

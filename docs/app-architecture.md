@@ -1,6 +1,6 @@
 # How an app runs
 
-An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with two, About and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
+An app on PegasiOS is a package: a manifest, a layout and a WebAssembly module. The phone comes with three, About, Settings and the Store, which the kernel embeds in its image. The Store installs the others on the phone's storage, from an online repository. Every tile of the home screen opens a package: the shell has no screen of its own but Home. This page follows a package from its sources to a tap on one of its buttons. It covers the three choices the design stands on, the parts and where each is in the tree, what a package holds, the build, the loading, the contract between a module and the system, the permissions, how the code is called, what holds an app within bounds, the processes, the storage, the settings, the packages and the Store, a game console in an app, the engine, what all of it costs, and what is not there yet.
 
 [Writing an app in C#](writing-an-app.md) is the same subject seen from an app's author.
 
@@ -35,9 +35,9 @@ flowchart TB
     end
     subgraph kernel["In the kernel"]
         screen["AppScreen<br/>the app on the screen"]
-        layout["AppLayout<br/>the UI kit's touch components"]
+        layout["ScreenLayout<br/>the UI kit's touch components"]
         app["WasmApp<br/>the loaded app: events, timers, limits"]
-        interfaces["app, which every app has<br/>system, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
+        interfaces["app, which every app has<br/>system, settings, memory, processes, storage, packages, wasm4,<br/>which the manifest names"]
         engine["IWasmEngine<br/>WACS"]
         module["the module<br/>its code, its runtime, its memory"]
         screen --> layout
@@ -63,19 +63,31 @@ flowchart TB
 | `src/PegasiOS/Apps/AppPackage.cs` | reads a manifest, from the image or from an installed package's file |
 | `src/PegasiOS/Packages/` | the phone's packages: the ones of the image, the ones installed, the repository's list, and what installs and removes one |
 | `src/PegasiOS/Network/` | what downloads (`PhoneNetwork.cs`), and how the network is set (`NetworkConfiguration.cs`), which `system` hands out |
-| `src/PegasiOS/Shell/Layout/` | builds a layout's components, and under `Elements/` the elements the code reaches by `id` |
+| `src/Aura.UI/Screens/`, in the UI kit's repository | reads a layout and builds its components (`ScreenLayout.cs`), shows it with its dialogs and its keyboard (`PhoneView.cs`), and under `Elements/` the elements the code reaches by `id`. `IScreen.cs` is the app's screen as its code reaches it |
+| `src/PegasiOS/Shell/Layout/` | the two elements the kit does not have, those of the games: `Wasm4` and `GamePad` |
 | `src/PegasiOS/Shell/Screens/AppScreen.cs` | an app on the screen: loads it, stops it, unloads it |
 | `src/PegasiOS/Apps/WasmApp.cs` | a loaded app: its events, its timers and its limits |
-| `src/PegasiOS/Apps/IAppView.cs`, `AppElement.cs` | the app's screen as its code reaches it, which a layout is |
 | `src/PegasiOS/Apps/Abi/` | the border: the names on a module (`AppAbi.cs`), and how a text or a list crosses (`AppReader.cs`, `AppWriter.cs`) |
 | `src/PegasiOS/Apps/Interfaces/` | what a module imports: `AppInterface.cs`, the `app` interface every app has, and the `*Interface.cs` a manifest can ask for, which `InterfaceFactory.cs` makes by name |
 | `src/PegasiOS/Hardware/` | what the kernel found of the machine when it started (`PhoneFacts.cs`, which `PhoneFactsReader.cs` reads), which `system` hands out |
-| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the network, the storage |
+| `src/PegasiOS/Apps/Interfaces/PhoneServices.cs` | what of the phone the interfaces work on, in one object: the processes, the machine's facts, the settings, the network, the storage |
+| `src/PegasiOS/Settings/` | the phone's settings, which `settings` reads and changes, and the file they are kept in (`PhoneSettings.cs`) |
 | `src/PegasiOS/Processes/` | the phone's processes |
 | `src/PegasiOS/Storage/` | the phone's volume over Cosmos's file systems (`PhoneStorage.cs`), what `storage` asks of a volume (`IFileStore.cs`) and what a path is (`FilePath.cs`) |
 | `src/PegasiOS/Wasm4/` | the WASM-4 console a `Wasm4` of a layout runs a cartridge in |
 | `../Aura.UI/src/Aura.UI/Touch/` | the touch components a layout is built of, in the UI kit's repository |
 | `src/PegasiOS/Wasm/` | the engine: two interfaces the rest of the kernel names, and WACS behind them |
+
+## A package
+
+An app is a package: a folder of three files, laid out as [Aura's packages](https://github.com/aura-systems/Aura-Operating-System/tree/main/SRC/Packages) are, with a WebAssembly module where Aura has a Lua file. The game's has a fourth, its cartridge.
+
+| File | What it holds |
+|---|---|
+| `package.xml` | the manifest: the app's name, its two other files, and the interfaces of the system it uses |
+| a layout (`TaskManager.xml`) | the app's screen: cards of rows, switches, lists, buttons, labels, bars of commands, dialogs |
+| `main.wasm` | the app's code |
+| a cartridge (`cosmic-inw4ders.wasm`) | for an app that is a game console: the game, a module of its own that a `Wasm4` of the layout names |
 
 ## From the sources to the image
 
@@ -92,12 +104,12 @@ Validation is what makes a module safe to run: it proves, before any of its code
 
 ## Opening an app
 
-When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About and the Store) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
+When the phone starts, the kernel reads the manifest of each package of its image (`s_folders` in `BuiltInPackages.cs`: About, the Store and Settings) and of each package installed on the storage, and the shell gives each a tile: the image's first, then the installed ones by the name under their tile. A package whose manifest cannot be read gets no tile and a line in the log. A package the Store installs or removes while the phone runs gets or loses its tile at once.
 
 Nothing else happens until the tile is opened. Then `AppScreen` loads the app, in this order:
 
 1. It builds the layout: the components, and an element for each `id`. A component is one of the UI kit's touch components (a button, a row, a list, a bar of commands, a dialog) or one of the shell's own (a gamepad, a console's screen). A `Wasm4` gets its console here, with the cartridge it names loaded in it.
-2. It reads the module: from the image, or from the installed package's file, which the kernel holds in its memory. The module of an installed package is validated here the first time, which takes seconds: the screen says `Opening Files...` in a frame of its own first.
+2. It reads the module: from the image, or from the installed package's file, which the kernel holds in its memory. The module of an installed package is validated here the first time, which makes the opening wait (136 and 151 ms for panelpon4's app module in the virtual machine, against 1,032 and 2,070 ms with WACS 0.16): the screen says `Opening Files...` in a frame of its own first.
 3. It gathers what the module may import: the `app` interface, which every app gets, and one set of functions for each interface the manifest names.
 4. The engine instantiates the module with those imports. An import nobody gave stops the load here, and so does a module that starts with more memory than an app may have.
 5. It calls `cm32p2_initialize`, where the module's runtime sets itself up.
@@ -106,16 +118,17 @@ Nothing else happens until the tile is opened. Then `AppScreen` loads the app, i
 
 A failure before `start` leaves the screen with `Not loaded:` and the reason, which is also in the log. The shell goes on, and the next time the tile is opened the load is tried again. A fault in `start` itself stops the app as a fault in any later call does: see [Within bounds](#within-bounds).
 
-An app that is loaded stays loaded when another screen is shown. It keeps its module and its memory and waits.
+An app that is loaded stays loaded when Home is pressed or another app is shown over it. It keeps its module and its memory and waits. Back from its main page ends it, as End task in the Task Manager does: its module and its memory go, and the next time its tile is opened it is loaded again.
 
 ## The contract
 
-`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares seven interfaces (`app`, `system`, `memory`, `processes`, `storage`, `packages`, `wasm4`) and one world, `program`, which imports the seven and exports two functions. This is the world, without its comments:
+`apps/sdk/wit/pegasi.wit` is written in [WIT](https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md), the interface language of WebAssembly's component model. It declares eight interfaces (`app`, `system`, `settings`, `memory`, `processes`, `storage`, `packages`, `wasm4`) and one world, `program`, which imports the eight and exports two functions. This is the world, without its comments:
 
 ```wit
 world program {
   import app;
   import system;
+  import settings;
   import memory;
   import processes;
   import storage;
@@ -185,10 +198,11 @@ NetWasm leaves out an import the code never reaches. So a module's imports are w
 | Interface | What it gives | Who has it |
 |---|---|---|
 | `app` | the elements of the app's own layout, its events, its timers, a line in the log, leaving its own screen | every app |
-| `system` | the phone's up time, what the kernel found of the machine when it started (the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version), and how the network is set now: its device and its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has | an app whose manifest names it |
+| `system` | the phone's up time, the date and the time in its time zone, what the kernel found of the machine when it started (the panel's size and its display, the cores online, the memory, the first disk, the pointer, the kernel's version), and how the network is set now: its device and its hardware address, and the address, the subnet mask, the gateway and the DNS server the phone has | an app whose manifest names it |
+| `settings` | the phone's settings: the accents it has, the accent, the tiles and the picture of Start, the time zone, the clock, and an address from a DHCP server or one set by hand; changing each | an app whose manifest names it |
 | `memory` | the page allocator and the collector, in figures | an app whose manifest names it |
 | `processes` | what the phone runs and the CPU time of each; ending an app, showing one | an app whose manifest names it |
-| `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; setting up a blank disk | an app whose manifest names it |
+| `storage` | the folders and the files of the phone's volume: what a folder holds, a part at a time; making one, renaming, deleting; reading and writing a text file, in the app's memory or in a TextArea; opening a file in the app that opens its kind; setting up a blank disk | an app whose manifest names it |
 | `packages` | the apps the online repository offers and the ones the phone has; installing one from the repository, removing one, opening one | an app whose manifest names it |
 | `wasm4` | the WASM-4 consoles of the app's layout: running the frames of a cartridge of its package | an app whose manifest names it |
 
@@ -201,7 +215,7 @@ A tap on a button of an app goes this way:
 ```mermaid
 sequenceDiagram
     participant C as The components
-    participant L as AppLayout
+    participant L as ScreenLayout
     participant A as WasmApp
     participant I as AppInterface
     participant M as The module
@@ -229,7 +243,9 @@ A `Dialog` of a layout has no place among the screen's elements. The app's code 
 
 The keyboard on the screen types as a keyboard on the dock does. A tap on a key queues a key where the UI kit keeps the keys of the kernel's keyboards, and the field reads it there, so a field does not know which keyboard typed.
 
-Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it. An app whose code stopped takes it no more: Back leaves its screen.
+A `TextArea` takes the keys while it edits, from a tap on its text. The screen then shows the keyboard at its bottom, on the navigation bar, where a dialog's is, and places the layout above it: the `CommandBar` goes up over the keys, and the text area is shorter, its caret still in sight. Back hides the keyboard, and the layout goes down again.
+
+Back is the shell's, and an app can take it. A `Screen` with `onBack` has that event raised in place of being left, and the app leaves when its code says so (`app.leave`): Files goes to the folder above, and leaves from the top one. A dialog that is open takes Back first, which closes it, then a `TextArea` that edits, which hides its keyboard. An app whose code stopped takes it no more: Back leaves its screen. Leaving that way, by the shell or by `app.leave`, ends the app: Back goes out of the app from its main page, where Home leaves it where it was.
 
 ## Within bounds
 
@@ -244,7 +260,7 @@ The module declares its own memory, and what it declares is not believed. The Ta
 
 An app also answers 64 events, has 8 timers and holds 256 elements at most.
 
-A cartridge is a module too, and no more trusted than the app it comes with. [A game console in an app](#a-game-console-in-an-app) has what holds it.
+A cartridge is a module too. It is held to its memory as an app is, and not to a budget: [A game console in an app](#a-game-console-in-an-app) says what holds it and what does not.
 
 An app is stopped by anything it cannot go on from:
 
@@ -267,7 +283,7 @@ The `processes` interface reads that table and does two things to a process: end
 
 ## The storage
 
-The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files is the app of the phone that does.
+The phone's storage is one volume: the first partition of the first disk the kernel found, in FAT, which any other system reads. `PhoneStorage` mounts it when the kernel starts, at a place of the kernel's own tree that nothing else knows, and the `storage` interface is how an app reaches it. Files and the Text Editor are the apps of the phone that do.
 
 ### What the kernel does with a disk
 
@@ -302,8 +318,11 @@ A folder that is gone, a name that is taken, a name the volume does not keep: on
 | `bad-path` | the text is no path, names the root where a root cannot be, or ends with a name the volume does not keep |
 | `not-ready` | the storage is not in the state the function needs |
 | `failed` | the volume or the disk refused. The log says why when the kernel knows |
+| `too-large` | a file, or a text to write, is larger than 64 KiB |
+| `not-text` | a file holds something else than a text in UTF-8 |
+| `no-app` | no app of the phone opens a file whose name ends that way, or the path is a folder's |
 
-What stops an app here is what stops it with any interface: a text outside its memory or longer than 4096 bytes, or an answer it gave no room for.
+What stops an app here is what stops it with any interface: a text outside its memory or longer than 4096 bytes (64 KiB for `write-text`), an answer it gave no room for, or an element that is no `TextArea` where one is asked for.
 
 ### A folder's listing
 
@@ -319,12 +338,46 @@ The kernel reads the folder whole and sorts it before it writes a byte in the ap
 
 `delete` removes a file, or a folder with all it holds, the deepest first. When it answers `failed` for a folder, a part of what the folder held may be gone. Files says what will be deleted in a dialog and waits for its answer: as for `set-up`, that care is the app's.
 
+### Texts
+
+A file is read and written as a text, not as bytes. `read-text` checks that a file's bytes are UTF-8 with no zero among them, and answers `not-text` when they are not: an app never has to tell a text from a picture. A byte order mark at the start of a file is not part of its text. `write-text` writes a text in UTF-8, in place of the file of that path when the app says so, and answers `already-exists` otherwise. A text is 64 KiB at most each way, and the kernel tells `too-large` before it reads a byte of a text that is longer.
+
+A text that goes into the app's memory costs the app's code: NetWasm turns UTF-8 into the UTF-16 of a C# string and back one character at a time, some 115 instructions a character. Counted on Linux with the kernel's own files, a text of 64 KiB opened in a text area through the app (`read-text`, then `set-text`) took 15.1 million instructions of the 20 million a call may run, and saved (`text`, then `write-text`) 15.0 million; with the ends of lines of a Windows file turned to line feeds and back, 16.8 and 18.6 million. A call of 20 million instructions is 2.3 s in the virtual machine.
+
+So `load-text` and `save-text` move the text between a file and a `TextArea` of the app's layout without it passing through the app: the app names the file and the element. The same text then costs the app 11,000 to 18,000 instructions a call. The text area keeps the ends of the file's lines: a file whose lines end with a carriage return and a line feed shows line feeds alone, and `save-text` writes a carriage return before each again. An app that sets the area's text itself (`set-text`) has line feeds.
+
+### Opening a file in another app
+
+A manifest can name the endings of the files its app opens, `<Opens ending="txt" />`: letters and digits after the last dot of a name, 16 at most. `open` asks the system to show the app that opens a file, with that file. The system takes the first package whose manifest names the file's ending, whatever its case, the ones the phone comes with first, then the installed ones in the order they were read. It shows that app once the action that asked has returned, and has it read the path (`app.opened-file`) in the event its `Screen` names for it (`onOpen`). A name that starts with its only dot, as `.profile`, has no ending.
+
+The choice is the system's and not the asking app's: Files asks for a file to be opened, and does not know which app will. Any app with the `storage` interface can ask, and any app can name endings. `open` answers `no-app` when no app opens the file, and Files then tells of the file in a dialog. The app that opens a file stays loaded until Back ends it, as any app: a second file opened meanwhile reaches it where it was.
+
 ### What it leaves out
 
-- What a file holds. No function reads or writes one, copies it or moves it to another folder.
+- Bytes. A file is read and written whole, as a text of 64 KiB at most: no function reads a picture, copies a file or moves one to another folder.
+- A choice of the app a file opens in. The first package that names the ending takes the file.
 - Dates. Cosmos's driver stamps none on what it makes, and the interface gives none.
 - The room left on the volume. The driver counts the free clusters each time it is asked, which takes 1.3 to 2.1 s on the 32 GB volume.
 - The case of some names. A name another system wrote in lower case in a short entry, as `note.txt`, is listed in capitals: the driver does not read the two bits that say so. A longer name, or one in mixed case, is listed as it was written.
+
+## The settings
+
+The phone's settings are the kernel's (`Settings/PhoneSettings.cs`), and the `settings` interface is how an app reads and changes them. Settings is the app of the phone that does.
+
+| Setting | What it takes | Where it shows |
+|---|---|---|
+| The accent | one of ten colors, by its place in the list `accents` gives | the skin: the buttons, the switches, the pictures of the lists, what is selected |
+| The tiles | the accent on every tile, or three colors in turn | Start |
+| The picture | shown behind the tiles, or not | Start |
+| The time zone | a difference with UTC, a whole number of quarters of an hour from -12:00 to +14:00 | the clocks of the status bar and of Start, and `system.time` |
+| The clock | 24 or 12 hours | the clocks of the status bar and of Start |
+| The address | from a DHCP server, or an address, a subnet mask, a gateway and a DNS server set by hand | the network, at once |
+
+A change is checked, then in force when the function returns, then written to the storage: `/System/Settings.txt`, a line a setting, which the kernel reads when it starts, before the shell draws anything. It answers `saved`, `not-saved` when the storage has no volume or refused to write the file, and `invalid` for a value the setting does not take, which changes nothing. An app that asks for something no setting takes goes on: what it gave is an answer, not a mistake of the border. A line of the file the kernel does not read is left out with a line in the log, and an address set by hand that is no address leaves the phone asking a server.
+
+The shell does not wait for a call to draw a change. A setting that changed moves a revision of the settings, and the shell compares it with its own at the end of each pass: when they differ, it paints the skin's sheet in the accent, makes Start again and writes the clock. The skin is drawn once, in blue, by `scripts/make-skin.py`, which also writes `PegasiAccent.png`: for each pixel of the sheet, how much of it is the accent (red) and how much the color of a pressed button (green). Painting the sheet in another accent moves each pixel by those shares of the difference between the two colors, channel by channel (`Theme.UseAccent`, in the UI kit). For each of the three other accents tried (green, red, slate), the script's own drawing in that accent and the blue sheet painted with the mask differ by one level of a channel at most, on 583 to 699 of the sheet's 88,894 pixels that are drawn.
+
+The phone's clock is taken as UTC. A time zone is only a difference with it: the phone has no table of the world's zones and of their summer times.
 
 ## Packages and the Store
 
@@ -386,13 +439,13 @@ What the progress is made of:
 
 | Part of an install | Hundredths | What moves it |
 |---|---|---|
-| The download | 15 | the bytes received, of the bytes the server said: the HTTP library hands a body over four kilobytes at a time |
-| The check | 80 | the instructions of the functions the engine has validated, of those of every module of the package |
+| The download | 50 | the bytes received, of the bytes the server said: the HTTP library hands a body over four kilobytes at a time |
+| The check | 45 | the bytes of the modules the engine has validated, of those of every module of the package |
 | The write | 5 | nothing: it is done in one step |
 
-The shares are what each part takes of an install in the virtual machine, where validating the code is nearly all of it.
+The shares are what each part takes of an install in the virtual machine, over five installs (Files, Cosmic Inw4ders and the Task Manager once, panelpon4 twice): downloaded in 269 to 391 ms, checked in 193 to 354 ms, written in 17 to 65 ms.
 
-The engine does not say how far a validation is. WACS validates with FluentValidation, which asks a selector before each rule whether the rule runs. For an install, the kernel gives it a selector of its own (`WacsValidationWatcher`), which answers what FluentValidation's own selector answers and notes which function the rules are at. The rules that run are the same.
+The engine does not say how far a validation is: WACS validates with rules of its own, which say nothing until a module is done. So the check moves a module at a time. Those checks took 193 to 354 ms, where WACS 0.16, which said which function it was at, took 2.0 to 5.5 s for the same packages: a frame of the install comes a quarter of a second at least after the one before, so a finer measure would show one frame more at most.
 
 An app that asks for `packages` can install and remove apps without a word: the Store asks in a dialog, and nothing makes another app ask. The dialog the Store shows before an install names it, as it names every interface a package asks for.
 
@@ -433,15 +486,16 @@ The kernel loads the cartridge when it builds the layout, into a console of its 
 
 The console does nothing until the app says so. On a timer, the app's code reads the buttons held on its gamepad (`app.buttons`) and has the console run the frames that are due (`wasm4.run`), with those buttons held. The kernel runs the cartridge's `update` for each frame, inside that call, then copies the console's screen to the panel. So the app keeps the time and maps the buttons. The cartridge's code runs in the kernel's engine, and what it draws is drawn by the kernel's own code.
 
-A cartridge is held as an app is:
+What holds a cartridge:
 
 | Limit | Value | What happens past it |
 |---|---|---|
 | The cartridge's memory | 1 page, 64 KiB, which the console gives it | a cartridge that defines a memory of its own is not loaded |
-| One frame, or the cartridge's start | 3,333,333 instructions | the cartridge is stopped, and the app with it |
 | Frames in one call of `wasm4.run` | 6, a tenth of a second of the game | the app is stopped |
 
-Six such frames are 20 million instructions, what one call into an app may run. A cartridge that traps, or that hands the console an address outside its memory, is stopped too. The app then stops, and its reason says `wasm4.run: the cartridge stopped:` and why.
+A cartridge that traps, or that hands the console an address outside its memory, is stopped. The app then stops, and its reason says `wasm4.run: the cartridge stopped:` and why.
+
+A cartridge has no budget: it runs in the engine's fastest interpreter, which counts nothing ([The engine](#the-engine)). One that never returns from a frame, or from its start, holds the phone: the kernel has one loop, and nothing else runs until the phone is started again. An app's own code still has its budget, and the frames a call may run are still six. In the interpreter that counts, panelpon4's game ran at 21 frames a second in the virtual machine, about a third of its speed; it runs at 58 in the register interpreter ([The engine](#the-engine) has the measures).
 
 What a cartridge traces goes to the log after the app's name. A finger on the console's screen is the cartridge's pointer. The console has no sound yet, and what a cartridge saves is lost when its app ends.
 
@@ -449,16 +503,26 @@ What a cartridge traces goes to the log after the app's name. A finger on the co
 
 The kernel names two interfaces, `IWasmEngine` and `IWasmInstance`, and nothing of what is behind them. Today that is [WACS](https://github.com/kelnishi/WACS), an interpreter written in C#. The seam is there so that the engine can change, to an interpreter of Cosmos's own when there is one.
 
-WACS has two interpreters, and a host picks one by what it asks for in `WasmLoadOptions`:
+A module runs in one of two of WACS's interpreters, and a host picks one by what it asks for in `WasmLoadOptions`:
 
-| | The switch interpreter | The other one |
+| | The register interpreter | The other one |
 |---|---|---|
-| Speed | the fastest measured in a Cosmos kernel on ARM64 | slower |
+| Speed | the fastest of WACS's | slower |
 | A function of the kernel calls the module back | no | yes, one call back at a time |
 | Counts instructions | no | yes |
-| Runs | no module of the phone today | the apps and their cartridges |
+| Runs | the cartridges | the apps |
 
-An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs the second: a frame has a budget. So everything the phone runs today is in the slower interpreter, and the faster one is there for a host that trusts its module to return.
+An app needs both of what the first one lacks. The kernel calls the module's allocator while the module waits for the function it called, and a call has a budget. A cartridge needs neither: the console never calls it back, and it has no budget. So the apps run in the slower interpreter and the cartridges in the faster one.
+
+The register interpreter turns each function of the module into code for registers when the module is loaded, and runs a function it leaves alone (one with exceptions or SIMD, for one) in WACS's switch interpreter, which it stands on. Loading a cartridge takes longer for it: panelpon4's took 215 to 345 ms in the virtual machine, against 149 to 200 ms in the other interpreter. Its frames then run about four times as fast:
+
+| A frame of panelpon4 in the virtual machine, the cartridge's code alone | The other interpreter, with a budget | The register interpreter |
+|---|---|---|
+| The title | 51.3 ms, 16 frames a second | 11.6 ms, 54 frames a second |
+| The menus | 12.0 ms, 52 | 3.2 ms, 59 |
+| A marathon | 39.7 ms, 21 | 9.0 ms, 58 |
+
+Medians of three boots of each, taken in turn, with WACS 0.18.1; the frames a second are those the app counts, where the game is written for 60. On Linux a frame of the marathon takes 2.1 ms in the first and 0.47 ms in the second, and every frame of Cosmic Inw4ders and panelpon4 is the same in both.
 
 ## What it costs
 
@@ -513,13 +577,13 @@ On the Store, and on the apps it installs from the online repository, on Cosmos 
 
 About was a screen the shell built when it started, and showed at once. As an app it takes about a fifth of a second to open as the first after a boot, its load and its start together, about a third when it is About that takes the phone's address, and about a tenth after another app. The phone boots to its home screen in 7.3 to 7.6 s, three boots. With About as a screen of the shell it took 7.2 to 7.5 s, and a run moves by 0.2 s with the host's load.
 
-And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs and Cosmos has since 3.0.101: see [On Cosmos 3.0.101](#on-cosmos-30101).
+And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel built against Cosmos with the fix of its collector for types built at runtime ([CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437)), which a cartridge needs and Cosmos has since 3.0.101: see [On Cosmos 3.0.109](#on-cosmos-30109).
 
 | | |
 |---|---|
 | The app's module | 37 KB, from 167 lines of C# |
 | The cartridge | 33 KB |
-| Loading the cartridge | 117 to 190 ms, 49 to 88 ms when the app is opened again |
+| Loading the cartridge | 117 to 190 ms, 49 to 88 ms when the app is opened again; 171 and 131 ms since cartridges run in the register interpreter, which compiles their functions as it loads them |
 | Loading the app's module | 70 to 87 ms |
 | Its `start` | 34 to 44 ms, 1 ms when the app is opened again |
 | A frame of the cartridge | about 22,000 instructions, 92,000 at most, counted on Linux with the kernel's own files |
@@ -527,16 +591,23 @@ And on Cosmic Inw4ders, the console and its cartridge. These come from a kernel 
 | The game's rate | 60 frames a second, run in 39 to 47 calls a second: over four minutes of play |
 | Their memory | 320 KiB for the app, 64 KiB for the cartridge |
 
-### On Cosmos 3.0.101
+### On Cosmos 3.0.109
 
-`global.json` pins Cosmos 3.0.101, the first release whose collector sees an object whose type was built at runtime. The releases before it do not, and free what only that object still holds: [CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437) is the fix. The engine has such objects, so the defect reached whatever loaded a module. The kernel was built against 3.0.97 until then, and on that release:
+`global.json` pins Cosmos 3.0.109, the release [GlieseOS](https://github.com/valentinbreiz/GlieseOS) is built against too. The oldest one the kernel can be built against is 3.0.101, the first release whose collector sees an object whose type was built at runtime. The releases before it do not, and free what only that object still holds: [CosmosOS/Cosmos#3437](https://github.com/CosmosOS/Cosmos/pull/3437) is the fix. The engine has such objects, so the defect reached whatever loaded a module. The kernel was built against 3.0.97 until then, and on that release:
 
 - A cartridge halted the kernel at the first collection after it was loaded: opening the game did, each time.
 - One sequence opens an app and then seven packages made to fail, one after the other. An earlier tree, whose fourth app is no longer in the phone, halted in each of four boots of it, at the load of a module, inside the engine.
 
 A kernel built against a release older than 3.0.101 has the defect again. A halt can then come from any app, not from the game alone, and which sequence meets it changes from one build of the kernel to the next.
 
-On 3.0.101, in the PinePhone virtual machine, no boot halted. The kernel before the Store, with every app in its image:
+On 3.0.109, in the PinePhone virtual machine, no boot halted:
+
+- With every app in its image, About, the game and the Task Manager ran in one boot: the game was played, the Task Manager listed the two others, switched to the game and ended both, and both were opened again, through 29 collections.
+- Files ran its scenario once, seven boots, through 5 to 33 collections each.
+- The Store ran its scenario once, two boots: a blank disk set up and Files installed from the online repository, then the phone started again with it, through 46 collections and 10.
+- The sequence of an app and seven packages made to fail ran once, through 33 collections.
+
+On 3.0.101 no boot halted either, and more were made. The kernel before the Store, with every app in its image:
 
 - About, the game and the Task Manager ran in each of three boots: the game was played, the Task Manager listed the two others, switched to the game and ended both, and both were opened again, through 25 collections each.
 - About and the Task Manager ran in each of three boots that opened both, switched to About from the Task Manager, ended it and opened it again, through 23 collections each.
@@ -547,18 +618,25 @@ It booted to its home screen in 7.4 to 7.7 s, three boots, where it took 7.3 to 
 
 The kernel with the Store:
 
-- The Store ran its scenario, two boots: a blank disk set up, the three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 or 10. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
-- The sequence of an app and seven packages made to fail ran once, through 31 collections.
+- The Store ran its scenario, two boots: a blank disk set up, three apps of the online repository installed from their pages, the Task Manager and Files opened, an app removed, then the phone started again and Files opened from the storage, through 40 or 41 collections and 9 to 11. The scenario installs the game and does not open it, and it ran three times more on 3.0.97, through 40 collections and 8 or 9.
+- The sequence of an app and seven packages made to fail ran once, through 30 collections.
 
-The kernel steers clear of a second defect, which the collector's fix does not touch and 3.0.101 still has. On ARM64, a method that catches an exception returns to address 0 when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous` with an ELR of 0. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone, three boots of three on 3.0.97 and three of three on a build of Cosmos from the day after 3.0.100, which has the collector's fix. The kernel as it was before the storage halts the same way with nothing changed but a call of nine arguments in that method. On 3.0.101 the kernel as it is now does too, three boots of three: two returned to address 0 and one to an address of the stack, and the same boot ran three times of three without the call. So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack.
+The kernel steers clear of a second defect, which 3.0.101 still has and 3.0.109 no longer shows. On ARM64, a method that catches an exception returned to a wrong address when it also makes a call with an argument passed on the stack: a ninth argument, `this` counted. The call need not be the one that throws, nor be inside the `try`. The kernel then halts on `CPU EXCEPTION: Synchronous`. The screen that loads an app catches what goes wrong in the load, and it met the defect when the storage gave `WasmApp`'s constructor a ninth argument: the first package that failed to load halted the phone. The same kernel with nothing changed but a call of nine arguments in that method, opened on a package that fails to load:
+
+| Cosmos | With the call | Without it |
+|---|---|---|
+| 3.0.101 | halted, three boots of three | ran, three of three |
+| 3.0.109 | ran, three of three | ran, one of one |
+
+So what the interfaces work on comes in one object, `PhoneServices`, and no method of the kernel that catches an exception passes an argument on the stack. The rule stays: which change of Cosmos ended the defect was not looked for, and the releases between the two were not tried.
 
 ## Not there yet
 
 - Packages are not signed, and a package has no picture: every app's row in the Store has the same one, and its tile a letter.
 - The network is the virtual machine's: the kernel has no driver for the phone's Wi-Fi or its modem.
 - An app that is not on the screen does no work.
-- The system has no interface for the date, and none that gives an app the network: the system downloads packages and tells how the network is set, and nothing else. `storage` stops at folders: [What it leaves out](#what-it-leaves-out) has what is missing.
+- The system has no interface that gives an app the network: the system downloads packages, tells how the network is set and takes an address set by hand, and nothing else. `storage` stops at folders and texts: [What it leaves out](#what-it-leaves-out) has what is missing.
 - The storage is one volume. A second partition has no path, and neither has a memory card.
-- The keyboard on the screen types in a dialog's field only.
+- The keyboard on the screen types in a dialog's field and in a `TextArea` only.
 - A list's thumb shows where the list is and is not dragged: the end of a long folder is many flicks away.
 - Only the module's own memory is limited. What the kernel holds for an app (its components, its module once decoded) is not counted.

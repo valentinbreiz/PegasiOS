@@ -77,4 +77,64 @@ public static class Storage
     {
         return StorageImports.Rename(path, name);
     }
+
+    /// <summary>
+    /// What a text file holds, 64 KiB at most. The answer's result is
+    /// <see cref="FileResult.TooLarge" /> for a larger file, and <see cref="FileResult.NotText" />
+    /// for one whose bytes are not UTF-8, or hold a zero. The byte order mark a file may start
+    /// with is not part of the text. The text goes into the app's memory, which costs the app
+    /// some 7.5 million instructions for 64 KiB: <see cref="LoadText" /> puts it in a TextArea
+    /// for nothing.
+    /// </summary>
+    public static TextFile ReadText(string path)
+    {
+        return StorageImports.ReadText(path);
+    }
+
+    /// <summary>
+    /// Writes a text to a file, in UTF-8, 64 KiB at most. The folder it goes in must be there.
+    /// With <paramref name="replace" />, the text takes the place of the file that has the
+    /// path; without it, the answer is <see cref="FileResult.AlreadyExists" /> when something
+    /// has the path. The answer is <see cref="FileResult.BadPath" /> for a name the volume does
+    /// not keep as it is written, as for <see cref="CreateFolder" />.
+    /// </summary>
+    public static FileResult WriteText(string path, string text, bool replace)
+    {
+        return StorageImports.WriteText(path, text, replace);
+    }
+
+    /// <summary>
+    /// Puts what a text file holds in a TextArea of the layout, as <see cref="ReadText" /> reads
+    /// it, without the text passing through the app's memory. The TextArea keeps the ends of the
+    /// file's lines: a file whose lines end with a carriage return and a line feed shows line
+    /// feeds alone, and <see cref="SaveText" /> writes them back as they were. The TextArea is as
+    /// it was when the answer is not <see cref="FileResult.Done" />. An element that is no
+    /// TextArea stops the app.
+    /// </summary>
+    public static FileResult LoadText(string path, Element area)
+    {
+        return StorageImports.LoadText(path, area.Number);
+    }
+
+    /// <summary>
+    /// Writes what a TextArea of the layout holds to a file, as <see cref="WriteText" /> writes a
+    /// text, without the text passing through the app's memory: with the ends of lines of the
+    /// file <see cref="LoadText" /> put in it, and line feeds after <see cref="Element.SetText" />.
+    /// An element that is no TextArea stops the app.
+    /// </summary>
+    public static FileResult SaveText(string path, Element area, bool replace)
+    {
+        return StorageImports.SaveText(path, area.Number, replace);
+    }
+
+    /// <summary>
+    /// Has the system show the app that opens a file, with that file, once the action that
+    /// asked returns: the app of the first package whose package.xml names the ending of the
+    /// file's name (&lt;Opens ending="txt" /&gt;), the ones the phone comes with first. The
+    /// answer is <see cref="FileResult.NoApp" /> when no app opens it, or it is a folder.
+    /// </summary>
+    public static FileResult Open(string path)
+    {
+        return StorageImports.Open(path);
+    }
 }

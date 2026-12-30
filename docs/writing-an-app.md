@@ -11,14 +11,14 @@ The sources of an app for PegasiOS are four files in a folder: a project, a mani
 
 ## What you need
 
-PegasiOS must build on your machine first: the [README](../README.md#requirements) lists what that takes, and `make run` should open the phone.
+PegasiOS must build on your machine first: [Building and running](development.md#requirements) lists what that takes, and `make run` should open the phone.
 
 An app's code is compiled by [NetWasm](https://github.com/zion-sati/netwasm), which asks for more:
 
 - A .NET 10 SDK that is 10.0.303 or later. `dotnet --version`, run in the repository, says which one a build uses. With an older one `make apps` stops on `error NWSDK086: NetWasm needs .NET SDK 10.0.303 or newer`. The kernel builds with it too, so one SDK does for both.
 - NetWasm itself, which the first `make apps` fetches from nuget.org: 1.2 GB of packages.
 
-NetWasm's compiler is not open source. The NetWasm Community License makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement. Read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before you build an app with it.
+NetWasm's compiler is not open source. The NetWasm Community License makes it free of charge for a person, for an open source project that is not commercial and for a small organization, and asks the others for a commercial agreement. Read it (`LICENSE.txt` in the `NetWasm.Sdk` package) before you build an app with it. What the compiler puts in a module is under the MIT and Apache-2.0 licenses.
 
 ## The four files
 
@@ -184,7 +184,7 @@ internal static class Program
 An app gets on a phone in one of two ways. The phone comes with the packages of the kernel's image, and the Store installs every other from an online repository. To try an app, put it in the image: add its package's folder to the image's list, in `src/PegasiOS/Packages/BuiltInPackages.cs`:
 
 ```csharp
-private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Laps"];
+private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/Settings", "Apps/Laps"];
 ```
 
 `make apps` compiles every app under `apps/`, has the kernel's engine validate each module, and writes each package: under `src/PegasiOS/Resources/Apps/<Name>/`, which the kernel embeds, for an app that line names, and under `packages/<Name>/` for the others. For each app it prints a line of the validator, which starts with the module's full path, then a line for the package. These are the lines of the packages and the last two, for the notices of what the modules carry:
@@ -192,23 +192,26 @@ private static readonly string[] s_folders = ["Apps/About", "Apps/Store", "Apps/
 ```
 src/PegasiOS/Resources/Apps/About: main.wasm 36676 bytes, About.xml main.wasm package.xml
 packages/CosmicInw4ders: main.wasm 37131 bytes, cosmic-inw4ders.wasm CosmicInw4ders.xml main.wasm package.xml
-packages/Files: main.wasm 111568 bytes, Files.xml main.wasm package.xml
+packages/Files: main.wasm 111925 bytes, Files.xml main.wasm package.xml
 src/PegasiOS/Resources/Apps/Laps: main.wasm 65969 bytes, Laps.xml main.wasm package.xml
-src/PegasiOS/Resources/Apps/Store: main.wasm 66762 bytes, main.wasm package.xml Store.xml
+packages/PanelPon4: main.wasm 37172 bytes, main.wasm package.xml panelpon4.wasm PanelPon4.xml
+src/PegasiOS/Resources/Apps/Settings: main.wasm 86594 bytes, main.wasm package.xml Settings.xml
+src/PegasiOS/Resources/Apps/Store: main.wasm 67085 bytes, main.wasm package.xml Store.xml
 packages/TaskManager: main.wasm 73902 bytes, main.wasm package.xml TaskManager.xml
+packages/TextEditor: main.wasm 59164 bytes, main.wasm package.xml TextEditor.xml
 packages/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 src/PegasiOS/Resources/Apps/NOTICES.txt: the notices of NetWasm's runtime 0.16.1, 857 lines
 ```
 
-`make run` builds the kernel and boots it. The Laps tile comes after the Store's. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
+`make run` builds the kernel and boots it. The Laps tile comes after Settings'. Tap it, then tap Lap a few times and tap a row of the list. The terminal has the kernel's log. Among its lines, the shell says what it loaded, and each `App.Log` of the app is a line after its name:
 
 ```
 [PegasiOS] screen Laps
-[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 194 ms
+[PegasiOS] app Laps: 65969 bytes, loaded by WACS in 195 ms
 [PegasiOS] app Laps: started in 39 ms
-[Laps] lap 1 at 0:07.3
-[Laps] lap 2 at 0:08.9
-[Laps] lap 3 at 0:10.3
+[Laps] lap 1 at 0:07.5
+[Laps] lap 2 at 0:09.1
+[Laps] lap 3 at 0:10.5
 ```
 
 The kernel's own build compiles no app: the built package is a part of the repository. Commit `src/PegasiOS/Resources/Apps/Laps/` with the sources, each time `make apps` changed it.
@@ -216,8 +219,8 @@ The kernel's own build compiles no app: the built package is a part of the repos
 `scripts/vm-drive.py` plays the same taps without a window, which is how a change is checked again and again. The finger starts at the center of the panel and `move` is relative. The picture at the top of this page and the lines above come from this command, which opens Laps, taps Lap three times, selects the first row and saves the screen as `out/laps.png`, beside the log, `out/uart.log`:
 
 ```bash
-python3 -I scripts/vm-drive.py --out out sleep=1 move=248,-272 sleep=0.4 tap sleep=4 \
-    move=-422,372 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
+python3 -I scripts/vm-drive.py --out out sleep=1 move=-248,-76 sleep=0.4 tap sleep=4 \
+    move=74,176 sleep=0.4 tap sleep=1.5 tap sleep=1.2 tap sleep=1 \
     move=174,-428 sleep=0.4 tap sleep=0.8 shot=laps
 ```
 
@@ -244,43 +247,48 @@ What follows from it:
 - Return soon. The phone has one loop and waits for the call, so nothing else moves on the screen until it returns. A call that runs past 20 million instructions stops the app. That is a little over two seconds in the virtual machine.
 - A timer runs only while the app is on the screen, since the system calls no other app. One that came due several times while another screen was shown runs once when the app is back.
 - A timer runs for the first time one period after `App.Every`. Call the action yourself in `Start`, as `ShowUptime()` here, for a screen that is filled at once.
-- Back and Home leave the app where it is: opened again, it has kept its fields and its screen. An app the Task Manager ended, or one that stopped, starts again from `Start`. An app can have Back for itself: see [Back](#back).
+- Home leaves the app where it is: opened again, it has kept its fields and its screen. Back from its main page ends it, as the Task Manager's End task does, and an app that ended, or one that stopped, starts again from `Start`. An app can have Back for itself: see [Back](#back).
 - An event of the layout the code gave no action for does nothing, and leaves a line in the log: `[Laps] the event 'clear' has no action`.
 
 ## The screen
 
-A layout is a `Screen` whose elements are stacked from top to bottom:
+A layout is in the format of Aura's layout files, with a `Screen` where Aura has a `Window`, and its elements are stacked from top to bottom:
 
 | Element | Attributes | Event | What the code does with it |
 |---|---|---|---|
-| `Screen`, the root | `title` | `onBack` | `App.Leave()` |
+| `Screen`, the root | `title` | `onBack`, `onOpen` (the system gave the app a file to open: see [Opening a file](#opening-a-file)) | `App.Leave()`, `App.OpenedFile` |
 | `Page`, of elements of the screen | `id`, `title` (what the top of the screen says while the page is shown) | | `Show`, and `SetText`, which sets its title |
 | `Label` | `id`, `text`, `color` (`text` or `dim`), `wrap` (`true`: a long text goes on several lines), `fill` (`true`: it takes the height the screen has left) | | `SetText` |
 | `Button` | `id`, `text` | `onClick` | `SetText` |
 | `Card`, of `Row` elements | | | |
-| `Row` | `id`, `label` (on the left), `text` (the value, on the right) | | `SetText`, which sets the value |
+| `Row` | `id`, `label` (on the left), `text` (the value, on the right); or a `Switch` in it, in the place of its text | `onClick`: the row lights up under the finger and shows an arrow | `SetText`, which sets the value |
+| `Switch`, in a `Row` | `id`, `checked` (`true`: on at the start) | `onChange` | `Checked` |
+| `Swatches`, a grid of colors, five a row | `id`, `rows` (how many rows of colors it has room for, 2 when left out) | `onChange` | `SetColors`, `SelectedIndex` |
 | `ListBox` | `id`, `rows` (how many it has room for, 4 when left out) or `fill` (`true`: it takes the height the screen has left) | `onChange`, `onTap`, `onHold`, `onMark`, `onEnd` | `SetItems`, `SetRows`, `AddRows`, `SelectedIndex`, `ShowRow`, `Marking`, `SetMark`, `SetAllMarks`, `GetMarks`, `SetText` |
 | `CommandBar`, of one to five `Command` elements | `id`, `hidden` (`true`: not shown until the code shows it) | | `Show`, `Hide` |
 | `Command` | `id`, `icon`, `text` | `onClick` | `SetText`, `Enabled` |
 | `Dialog` | `id`, `title`, `text`, `accept`, `cancel` | `onAccept` | `Show`, `Hide`, `SetText` |
 | `TextField`, in a `Dialog` | `id` | | `GetText`, `SetText` |
+| `TextArea`, a text of many lines, which takes the height the screen has left | `id` | `onChange`: keys changed the text | `GetText`, `SetText`, and `Storage.LoadText`, `Storage.SaveText` |
 | `Stack`, of labels and buttons | `orientation` (`vertical` or `horizontal`), `spacing` | | |
 | `GamePad` | `id`, `a` and `b` (what its two action buttons say, `A` and `B` when left out) | | `Buttons` |
 | `Wasm4` | `id`, `cartridge` (a `.wasm` file of the app's folder), `scale` | | `RunFrames` |
 
 A button takes the screen's width, or its share of a horizontal `Stack`. The screen's `title` is also the app's name in the Task Manager.
 
-The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`: see [A dialog](#a-dialog).
+The phone's keyboard, on its screen, types in the `TextField` of a `Dialog`, see [A dialog](#a-dialog), and in a `TextArea`. A tap on the text of a `TextArea` puts the caret where the finger lands and brings up the keyboard at the bottom of the screen, under the app's `CommandBar`, which goes up with the rest of the screen, and Back hides it. A finger scrolls the text, and a keyboard plugged into the phone moves the caret with its arrows, Home, End, Page Up and Page Down.
 
 `App.Find("id")` gives an `Element`. Keep it in a field: the layout does not change while the app runs.
 
-- `SetText(text)` sets what a `Label`, a `Button` or a `Command` says, the value of a `Row`, the text a `TextField` holds, what a `Dialog` says under its title, what a `ListBox` says while it has no row, or the title of a `Page`.
-- `GetText()` gives the same text back as it is now: in a `TextField`, what was typed.
+- `SetText(text)` sets what a `Label`, a `Button` or a `Command` says, the value of a `Row`, the text a `TextField` or a `TextArea` holds, what a `Dialog` says under its title, what a `ListBox` says while it has no row, or the title of a `Page`. A text is 4096 bytes of UTF-8 at most, and 64 KiB for a `TextArea`.
+- `GetText()` gives the same text back as it is now: in a `TextField` or a `TextArea`, what was typed. A long text costs the code its length: see [Texts](#texts).
 - `SetItems(rows)` replaces the rows of a `ListBox` and clears its selection. In a row, a tab separates the left from the right. [A list](#a-list) has the rows with a picture, the marks and the rest.
-- `SelectedIndex` is the selected row of a `ListBox`, from 0, or -1 for none. Setting it raises no event, and an index the list has no row for selects none.
+- `SelectedIndex` is the selected row of a `ListBox`, or the color chosen in a `Swatches`, from 0, or -1 for none. Setting it raises no event, and an index the element has no row or color for selects none.
+- `Checked` is whether a `Switch` is on. Setting it raises no event.
+- `SetColors(colors)` gives a `Swatches` its colors, each `0xRRGGBB`, and chooses none. It has room for five a row: more than its rows hold stops the app.
 - `Buttons` is the buttons of a `GamePad` that are held now, by a finger or by a key. [A game from another console](#a-game-from-another-console) has the rest.
 
-An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`. A `ListBox` has room for `rows` rows and a finger scrolls the others into it. Laps puts the last lap first, where it shows without a finger.
+An event carries no value: the code reads the element. `onChange` is raised when a tap selects another row of a `ListBox`, turns a `Switch` or chooses another color of a `Swatches`. A `ListBox` has room for `rows` rows and a finger scrolls the others into it. Laps puts the last lap first, where it shows without a finger.
 
 The loader refuses what it does not know, so that a mistyped name is not ignored: an element or an attribute it does not have, two elements with the same `id`, a `Stack` that holds something other than labels and buttons, a `Command` that is not in a `CommandBar`. The app is then not loaded, and its screen says why. This is Laps with `onclick` written for `onClick`:
 
@@ -418,7 +426,7 @@ The dialog is closed by the time `create` runs. To ask again, for a name that wi
 
 ### Back
 
-Back leaves an app's screen, and the app waits where it was. A `Screen` with `onBack="back"` gets that event in place of it, and its code says what Back does: `App.Leave()` leaves the screen, once the action has returned. A dialog that is open takes Back first, and Home always leaves.
+Back leaves an app's screen and ends the app. A `Screen` with `onBack="back"` gets that event in place of it, and its code says what Back does: `App.Leave()` leaves the screen and ends the app, once the action has returned, so an app of several pages calls it from its first one. A dialog that is open takes Back first. Home always leaves, and the app waits where it was.
 
 ```csharp
 App.On("back", () =>
@@ -437,7 +445,7 @@ App.On("back", () =>
 
 ## A game from another console
 
-An app can be a game console: the game is a cartridge for [WASM-4](https://wasm4.org), a WebAssembly module as its author built it, and the app's code is the console around it. `apps/CosmicInw4ders/` is one, in about 170 lines. What it takes:
+An app can be a game console: the game is a cartridge for [WASM-4](https://wasm4.org), a WebAssembly module as its author built it, and the app's code is the console around it. `apps/CosmicInw4ders/` is one, in about 170 lines, and `apps/PanelPon4/` another. What it takes:
 
 - The cartridge, a `.wasm` file in the app's folder. `make apps` validates it and puts it in the package.
 - A `Wasm4` in the layout, which names the cartridge: it is the console's screen, 160 by 160 pixels of the console, as large as the phone's screen has room for unless `scale` says otherwise. The system loads the cartridge when it builds the layout.
@@ -449,7 +457,7 @@ The system runs the cartridge, and only when the code says so. `RunFrames(frames
 - A cartridge is written for 60 frames a second. A timer runs once a pass of the phone's loop at most, which is less often: count the frames that are due with `Phone.Uptime`, as `Program.cs` of the game does, and run them in one call.
 - One call runs six frames at most. More stops the app.
 - The buttons are `Wasm4Buttons`: `X`, `Z`, `Left`, `Right`, `Up`, `Down`. The gamepad gives `PadButtons`, with `A` and `B` for its two action buttons: the code says which is which.
-- A cartridge that stops, or takes more than 3,333,333 instructions over a frame, stops the app. What it traces goes to the log, after the app's name.
+- A cartridge that stops stops the app. One that never returns from a frame holds the phone: a cartridge has no budget, so test it on your machine first. What it traces goes to the log, after the app's name.
 
 ## The system's interfaces
 
@@ -459,10 +467,11 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 |---|---|---|
 | `App` | none, every app has it | `Find(id)`, `On(event, action)`, `Every(milliseconds, action)`, `Log(text)`, `Leave()` |
 | `Element` | none for what the system draws; `wasm4` for `RunFrames` | [The screen](#the-screen) lists what each element has |
-| `Phone` | `system` | `Uptime`, milliseconds since the phone started, what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel`, and `Network`, how the phone's network is set now |
+| `Phone` | `system` | `Uptime`, milliseconds since the phone started, `Time`, the date and the time, what the system found of the machine when it started: `Panel`, `Cores`, `Ram`, `Disk`, `Pointer`, `Kernel`, and `Network`, how the phone's network is set now |
+| `Settings` | `settings` | the phone's settings: `Accents`, `Current`, `Address`, `Kept`, and `SetAccent(index)`, `SetAccentTiles(on)`, `SetWallpaper(shown)`, `SetTimeOffset(minutes)`, `SetClock24(on)`, `SetAutomaticAddress()` and `SetManualAddress(address, subnetMask, gateway, dnsServer)` |
 | `Memory` | `memory` | the kernel's page allocator and its collector in figures: `TotalPages`, `FreePages`, `PageSize`, `Collections` |
 | `Processes` | `processes` | what the phone runs: `All()`, `Clock`, `ThreadCount`, and `End(id)` and `SwitchTo(id)`, which end an app and show one |
-| `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path, order, first, count)`, `CreateFolder(path)`, `Rename(path, name)`, `Delete(path)`, and `SetUp()`, which makes a volume on a blank disk |
+| `Storage` | `storage` | the folders and the files of the phone's storage: `State`, `ReadFolder(path, order, first, count)`, `CreateFolder(path)`, `Rename(path, name)`, `Delete(path)`, `ReadText(path)`, `WriteText(path, text, replace)`, `LoadText(path, area)`, `SaveText(path, area, replace)`, `Open(path)`, and `SetUp()`, which makes a volume on a blank disk |
 | `Packages` | `packages` | the apps the online repository offers and the ones the phone has: `Repository`, `Refresh()`, `All()`, and `Install(name, button)`, `Remove(name)` and `Open(name)` |
 
 `Processes.All()` gives an array of `Process` (`Id`, `Name`, `App`, `Running`, `CpuTime`), and `End` and `SwitchTo` answer a `RequestResult` (`Done`, `NotFound`, `PartOfSystem`). The Task Manager, in `apps/TaskManager/`, uses all of it.
@@ -470,6 +479,10 @@ Everything an app does outside its own code goes through the classes of `PegasiO
 `Phone.Panel` is a `PanelInfo`: the `Width` and the `Height` of the phone's panel in pixels, and `Display`, the name of the display that drives it. `Phone.Disk` is a `DiskInfo`: the `Name` of the first disk and its size in `Megabytes`. `Phone.Ram` is in megabytes too. A name is the one a driver gave, and it is empty for a part the system did not find, as `Phone.Pointer` is on a phone with nothing that stands for the finger.
 
 `Phone.Network` is a `NetworkInfo`, six texts: the network `Device` and its `MacAddress`, and the `Address`, the `SubnetMask`, the `Gateway` and the `DnsServer` the phone has. A text is empty for what the phone does not have: all six with no network device, the last four while the phone has no address. It is read when the app asks, not when the phone started. The phone takes its address from a DHCP server the first time something needs it, so the first read asks the server when nothing was downloaded before, and the phone waits for its two answers, five seconds each at most. A later read waits for nothing. About, in `apps/About/`, reads all of `Phone` but the up time.
+
+`Phone.Time` is a `LocalTime`: the `Year`, the `Month` (1 to 12), the `Day`, the `Hour` (0 to 23), the `Minute`, the `Second` and the `Weekday` (0, Sunday, to 6), in the phone's time zone, which Settings sets.
+
+`Settings` reads the phone's settings and changes them. `Accents` gives the colors the phone has for its accent, each an `AccentColor` (`Name`, and `Color` as `0xRRGGBB`), and `Current` is a `PhoneSettings`: `Accent`, its place in `Accents`, `AccentTiles`, `Wallpaper`, `TimeOffset`, the difference with UTC in minutes, and `Clock24`. `Address` is an `AddressSettings`: `Automatic`, and the `Address`, the `SubnetMask`, the `Gateway` and the `DnsServer` set by hand, which stay while a DHCP server gives the address. A change is in force when it returns, and answers a `SettingResult`: `Saved`, `NotSaved` when the storage has no volume to keep it or refused it, or `Invalid` for a value the setting does not take, with nothing changed. A time zone is a whole number of quarters of an hour, from -720 to 840 minutes. Settings, in `apps/Settings/`, uses all of it. An app with this interface changes how the phone takes its network address: the Store's dialog says so of any package that asks for it.
 
 `Packages.All()` gives an array of `PackageInfo`: `Name`, `DisplayName`, `Description`, `Author`, `Version` (the one the repository offers), `InstalledVersion`, `State` (`Available`, `Installed` or `BuiltIn`), `Size` in bytes and `Uses`, the interfaces the package asks for. `Refresh`, `Install`, `Remove` and `Open` answer a `PackageResult`: `Done`, `NoNetwork`, `Unreachable`, `Invalid`, `NotFound`, `PartOfSystem`, `NoStorage` or `Failed`. `Refresh` and `Install` download, and the phone waits until they return: say on the screen what is about to happen, return, and do it from a timer. While it reads the list the phone draws nothing. An install takes seconds, and `Install` takes a `Button` of the layout with the name: the system fills it from the left as the install goes, and the button takes no tap until it is over. The Store, in `apps/Store/`, uses all of it. An app with this interface installs and removes apps: the Store's dialog says so of any package that asks for it.
 
@@ -488,7 +501,7 @@ if (listing.Result == FileResult.Done)
 }
 ```
 
-- Nothing of `Storage` throws. What goes wrong on a volume is an answer, which the code reads: a `FileResult` is `Done`, `NotFound`, `AlreadyExists`, `BadPath`, `NotReady` or `Failed`.
+- Nothing of `Storage` throws. What goes wrong on a volume is an answer, which the code reads: a `FileResult` is `Done`, `NotFound`, `AlreadyExists`, `BadPath`, `NotReady`, `Failed`, `TooLarge`, `NotText` or `NoApp`.
 - `ReadFolder` gives a part of a folder. The system lists the folder by name (`FolderOrder.Name`) or with its largest files first (`FolderOrder.Size`), the folders before the files in both, and gives the entries from the place `first`, from 0, `count` of them at most. `Total` is how many the folder holds in all. A `FolderEntry` has a `Name`, `Folder`, which is false for a file, and a file's `Size` in bytes.
 - The system gives 1024 entries at most in one answer, and an app does well to ask for far fewer: an entry costs its code time. Files reads 48, then the 48 that follow when its list raises `onEnd`.
 - `Rename(path, name)` gives a file or a folder another name in the folder it is in: `name` is one name, with no `/` in it. It answers `AlreadyExists` when something else in the folder has that name.
@@ -496,7 +509,43 @@ if (listing.Result == FileResult.Done)
 - A name has 255 characters at most. The volume is FAT, which finds a name whatever its case (`/documents` is `/Documents`) and keeps none with one of `" * : < > ? |` in it, with a space at either end or with a dot at the end: `CreateFolder` and `Rename` answer `BadPath` for those.
 - `Storage.State` says what there is to work with: `Ready`, `NoDisk`, `Blank` for a disk that holds nothing, or `Unreadable` for one that holds something the phone does not read. The other members answer `NotReady` until the state is `Ready`. `SetUp()` is the one that wants a blank disk: it makes the phone's volume on it, and touches no other disk.
 
-Files, in `apps/Files/`, uses all of it. The interface has no function yet for what a file holds: see [Not there yet](#not-there-yet).
+Files, in `apps/Files/`, uses all of it but the texts.
+
+### Texts
+
+A text file is read and written as a text, 64 KiB at most, in UTF-8. `ReadText(path)` gives a `TextFile`, a `Result` and the `Text`: `TooLarge` for a larger file, `NotText` for one whose bytes are not UTF-8. `WriteText(path, text, replace)` writes a text, in place of the file of that path when `replace` is true, and answers `AlreadyExists` otherwise.
+
+A text that goes through the app's code costs it: about 115 instructions a character each way, so 7.5 million for 64 KiB, of the 20 million a call may run. A text meant for the screen goes straight into a `TextArea`, and the code never holds it:
+
+```csharp
+Element text = App.Find("text");
+FileResult opened = Storage.LoadText("/Documents/notes.txt", text);
+// ... the keyboard changes the text, and onChange says so ...
+FileResult saved = Storage.SaveText("/Documents/notes.txt", text, true);
+```
+
+`LoadText` and `SaveText` cost the code some ten thousand instructions whatever the text's length. The `TextArea` keeps the ends of the file's lines: a file written on Windows shows line feeds alone, and is written back with a carriage return before each. The Text Editor, in `apps/TextEditor/`, works that way.
+
+### Opening a file
+
+A manifest names the endings of the files its app opens, letters and digits after the last dot of a name:
+
+```xml
+<Opens ending="txt" />
+<Opens ending="md" />
+```
+
+`Storage.Open(path)` asks the system to open a file in the app that opens its kind: the first package whose manifest names the file's ending, the ones the phone comes with first. The system shows that app once the action that asked returns, and raises the event its `Screen` names in `onOpen`. Its code reads the file's path in `App.OpenedFile`:
+
+```xml
+<Screen title="Text Editor" onBack="back" onOpen="open">
+```
+
+```csharp
+App.On("open", () => Storage.LoadText(App.OpenedFile, s_text));
+```
+
+`Open` answers `NoApp` when no app opens the file. Files calls it when a file is tapped, and shows the file's details when no app opens it.
 
 An interface is a permission. The list in the manifest is everything the app can reach outside its own screen, and anyone can read it before running the app. Code that calls a class whose interface the manifest does not name is not loaded. Without its `Uses` line, Laps has this in place of its screen, where the last words name the function it was refused, `uptime` of `system`:
 
@@ -525,6 +574,7 @@ So an app weighs what it calls, and a larger module takes longer to open:
 | the console of Cosmic Inw4ders, without its cartridge | 37 KB |
 | Laps | 66 KB |
 | the Task Manager | 74 KB |
+| Settings | 87 KB |
 | an app with one LINQ query over an array | 90 KB |
 | Files | 112 KB |
 | an app with one call to `Regex.IsMatch` | 376 KB |
@@ -533,7 +583,7 @@ Part of .NET is not there, because a module has nothing under it but the system'
 
 | What | What happens |
 |---|---|
-| The time: `DateTime.Now`, `Environment.TickCount64`, `Stopwatch` | throws when it is called. Use `Phone.Uptime` |
+| The time: `DateTime.Now`, `Environment.TickCount64`, `Stopwatch` | throws when it is called. Use `Phone.Uptime`, and `Phone.Time` for the date and the time of day |
 | A thread: `new Thread(...).Start()` | throws when it is called |
 | `Thread.Sleep` | a build error, `NW1009` |
 | The console and files: `Console.WriteLine`, `File.Exists` | throws when it is called. Use `App.Log` for a line in the log, and `Storage` for the phone's folders |
@@ -578,9 +628,8 @@ The other limits are far from what a screen needs, and going past one stops the 
 
 ## Not there yet
 
-- The keyboard on the screen anywhere but in a dialog's field.
-- The date and the time of day: an app has the up time only.
-- What a file holds: `Storage` lists a folder, makes one, renames and deletes, and does not read or write a file yet. So an app keeps nothing of its own between two boots.
+- The keyboard on the screen anywhere but in a dialog's field and a `TextArea`.
+- Bytes: `Storage` reads and writes texts of 64 KiB at most, and no picture or other file of bytes.
 - The network: the system downloads packages for the app that has `packages`, tells the app that has `system` how the network is set, and gives an app nothing else of it. An app opens no connection.
 - Work while another screen is shown: an app that is not on the screen waits.
 
@@ -593,18 +642,22 @@ The other limits are far from what a screen needs, and going past one stops the 
 | Read a text, as what was typed in a dialog's field | `element.GetText()` |
 | Fill a list | `element.SetItems(rows)` |
 | Fill a list with pictures and notes, and add the rows that follow | `element.SetRows(rows)`, `element.AddRows(rows)` |
-| Read or set the selected row | `element.SelectedIndex` |
+| Read or set the selected row, or the color chosen | `element.SelectedIndex` |
+| Read or turn a switch | `element.Checked` |
+| Give a grid its colors | `element.SetColors(colors)` |
 | Mark rows of a list, and read the ones marked | `element.Marking`, `element.SetMark(row, marked)`, `element.GetMarks()` |
 | Show or hide a bar of commands, open or close a dialog | `element.Show()`, `element.Hide()` |
 | Show another page of the screen | `element.Show()` |
 | Dim a command | `element.Enabled = false` |
-| Leave the app's screen | `App.Leave()` |
+| Leave the app's screen, which ends the app | `App.Leave()` |
 | Answer an event of the layout | `App.On("name", action)` |
 | Run an action on a period | `App.Every(milliseconds, action)` |
 | Write a line in the log | `App.Log(text)` |
 | Read the buttons held on a gamepad | `element.Buttons` |
 | Run frames of a cartridge | `element.RunFrames(frames, buttons)` |
 | Read the up time | `Phone.Uptime` |
+| Read the date and the time | `Phone.Time` |
+| Read the settings, and change one | `Settings.Current`, `Settings.Address`, `Settings.SetAccent(index)` and the other `Set` methods |
 | Read what the system found of the machine | `Phone.Panel`, `Phone.Cores`, `Phone.Ram`, `Phone.Disk`, `Phone.Pointer`, `Phone.Kernel` |
 | Read how the network is set | `Phone.Network` |
 | Read the memory's figures | `Memory.TotalPages`, `Memory.FreePages`, `Memory.PageSize`, `Memory.Collections` |

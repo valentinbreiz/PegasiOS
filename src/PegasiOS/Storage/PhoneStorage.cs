@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using Cosmos.Kernel.HAL.Devices.Storage;
 using Cosmos.Kernel.System.Diagnostics;
@@ -213,6 +214,31 @@ internal sealed class PhoneStorage : IFileStore
         }
     }
 
+    public bool TryStat(string path, [NotNullWhen(true)] out FileEntry? entry)
+    {
+        entry = null;
+        if (State != StorageState.Ready)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!VfsManager.TryStat(FullPath(path), out VfsStat stat))
+            {
+                return false;
+            }
+
+            entry = new FileEntry(FilePath.Name(path), stat.IsDirectory, stat.IsDirectory ? 0 : stat.Size);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            Refused("stat", path, ex);
+            return false;
+        }
+    }
+
     public FileResult CreateFolder(string path)
     {
         if (State != StorageState.Ready)
@@ -361,7 +387,12 @@ internal sealed class PhoneStorage : IFileStore
                 return FileResult.NotFound;
             }
 
-            if (stat.Size > (ulong)maxBytes || !VfsManager.TryOpenFile(full, out IVfsFileHandle? opened))
+            if (stat.Size > (ulong)maxBytes)
+            {
+                return FileResult.TooLarge;
+            }
+
+            if (!VfsManager.TryOpenFile(full, out IVfsFileHandle? opened))
             {
                 return FileResult.Failed;
             }

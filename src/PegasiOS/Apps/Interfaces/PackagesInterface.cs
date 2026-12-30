@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using Aura.UI.Screens;
 using PegasiOS.Apps.Abi;
 using PegasiOS.Packages;
 using PegasiOS.Wasm;
@@ -20,7 +21,7 @@ namespace PegasiOS.Apps.Interfaces;
 /// request, not a mistake of the app: the app goes on.
 /// </para>
 /// <para>
-/// An install takes seconds, and the phone waits in the app's call. The app names a button
+/// An install takes a while, and the phone waits in the app's call. The app names a button
 /// of its layout, which the system fills as the install goes (<see cref="InstallProgress"/>).
 /// </para>
 /// </summary>
@@ -52,7 +53,7 @@ internal static class PackagesInterface
     /// <see cref="WasmException"/> for a number the app was never given.
     /// </param>
     /// <param name="showFrame">Puts the screen on the panel as it is now.</param>
-    public static WasmImports Create(IPackageManager packages, AppWriter writer, Func<int, string, AppElement> element, Action showFrame)
+    public static WasmImports Create(IPackageManager packages, AppWriter writer, Func<int, string, ScreenElement> element, Action showFrame)
     {
         WasmImports imports = new(AppAbi.Interface(Name));
 
@@ -69,7 +70,7 @@ internal static class PackagesInterface
         imports.AddFunction("install", 3, (memory, arguments) =>
         {
             string name = AppReader.Read(memory, arguments[0], arguments[1], "packages.install");
-            AppElement button = element(arguments[2], "packages.install");
+            ScreenElement button = element(arguments[2], "packages.install");
             return (int)Install(packages, name, new InstallProgress(button, showFrame));
         });
 
@@ -98,7 +99,7 @@ internal static class PackagesInterface
             progress.Report(0);
             return AppPackage.IsName(name) ? packages.Install(name, progress.Report) : PackageResult.NotFound;
         }
-        catch (AppException ex)
+        catch (ScreenException ex)
         {
             throw new WasmException($"packages.install: {ex.Message}");
         }

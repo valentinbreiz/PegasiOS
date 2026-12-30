@@ -55,4 +55,13 @@ internal interface IPackageManager
     /// <summary>Shows the app of a package the phone has, once the code that asked has returned.</summary>
     /// <returns><see cref="PackageResult.Done"/> or <see cref="PackageResult.NotFound"/>.</returns>
     PackageResult Open(string name);
+
+    /// <summary>
+    /// Shows the app that opens a file, with that file, once the code that asked has returned:
+    /// the app of the first package whose manifest names the ending of the file's name, the
+    /// packages the phone comes with first.
+    /// </summary>
+    /// <param name="path">The file's path on the phone's volume, which the caller checked is a file's.</param>
+    /// <returns>False when no package opens such a file.</returns>
+    bool OpenFile(string path);
 }

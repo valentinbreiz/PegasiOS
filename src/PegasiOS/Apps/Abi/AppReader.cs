@@ -3,6 +3,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Text;
+using Aura.UI.Touch;
 using PegasiOS.Wasm;
 
 namespace PegasiOS.Apps.Abi;
@@ -31,17 +32,33 @@ internal static class AppReader
     /// <exception cref="WasmException">The text is not inside the module's memory, or is too long.</exception>
     public static string Read(ReadOnlySpan<byte> memory, int address, int length, string function)
     {
+        return Read(memory, address, length, function, MaxLength);
+    }
+
+    /// <summary>Reads a text the module passes, for a function that takes a longer one than most.</summary>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <param name="maxLength">The longest text the function takes, in bytes.</param>
+    /// <exception cref="WasmException">The text is not inside the module's memory, or is too long.</exception>
+    public static string Read(ReadOnlySpan<byte> memory, int address, int length, string function, int maxLength)
+    {
+        Check(memory, address, length, function);
+        if (length > maxLength)
+        {
+            throw new WasmException($"{function}: a text of {length} bytes, and the system reads {maxLength} at most.");
+        }
+
+        return Encoding.UTF8.GetString(memory.Slice(address, length));
+    }
+
+    /// <summary>Checks that a text the module passes is inside its memory, before a byte of it is read.</summary>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <exception cref="WasmException">The text is not inside the module's memory.</exception>
+    public static void Check(ReadOnlySpan<byte> memory, int address, int length, string function)
+    {
         if (address < 0 || length < 0 || (long)address + length > memory.Length)
         {
             throw new WasmException($"{function}: a text of {length} bytes at {address} is outside the app's memory.");
         }
-
-        if (length > MaxLength)
-        {
-            throw new WasmException($"{function}: a text of {length} bytes, and the system reads {MaxLength} at most.");
-        }
-
-        return Encoding.UTF8.GetString(memory.Slice(address, length));
     }
 
     /// <summary>Reads a list of texts the module passes.</summary>
@@ -69,6 +86,32 @@ internal static class AppReader
         }
 
         return texts;
+    }
+
+    /// <summary>Reads a list of numbers the module passes, 32 bits each.</summary>
+    /// <param name="address">The address of the list's first number.</param>
+    /// <param name="count">How many numbers the list has.</param>
+    /// <param name="function">The function the module called, for the message.</param>
+    /// <exception cref="WasmException">The list is not inside the module's memory, or is too long.</exception>
+    public static int[] ReadNumbers(ReadOnlySpan<byte> memory, int address, int count, string function)
+    {
+        if (count < 0 || count > MaxItems)
+        {
+            throw new WasmException($"{function}: a list of {count} numbers, and the system reads {MaxItems} at most.");
+        }
+
+        if (address < 0 || (long)address + ((long)count * sizeof(int)) > memory.Length)
+        {
+            throw new WasmException($"{function}: a list of {count} numbers at {address} is outside the app's memory.");
+        }
+
+        int[] numbers = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            numbers[i] = BinaryPrimitives.ReadInt32LittleEndian(memory.Slice(address + (i * sizeof(int)), sizeof(int)));
+        }
+
+        return numbers;
     }
 
     /// <summary>Reads the rows of a list the app passes, each laid as the world's "list-row" (<see cref="AppAbi"/>).</summary>

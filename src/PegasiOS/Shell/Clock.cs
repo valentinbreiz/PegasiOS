@@ -18,10 +18,19 @@ internal static class Clock
         "July", "August", "September", "October", "November", "December"
     ];
 
-    /// <summary>Hours and minutes on 24 hours, two digits each: "09:41".</summary>
-    public static string Time(DateTime now)
+    /// <summary>
+    /// Hours and minutes: on 24 hours, two digits each ("09:41"), or on 12 hours with AM or PM
+    /// ("9:41 AM", "12:05 PM" for five past noon).
+    /// </summary>
+    public static string Time(DateTime now, bool clock24)
     {
-        return $"{TwoDigits(now.Hour)}:{TwoDigits(now.Minute)}";
+        if (clock24)
+        {
+            return $"{TwoDigits(now.Hour)}:{TwoDigits(now.Minute)}";
+        }
+
+        int hour = now.Hour % 12;
+        return $"{(hour == 0 ? 12 : hour)}:{TwoDigits(now.Minute)} {(now.Hour < 12 ? "AM" : "PM")}";
     }
 
     /// <summary>The day in full: "Wednesday 18 November 2026".</summary>

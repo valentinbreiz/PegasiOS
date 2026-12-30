@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using Aura.UI.Screens;
 using PegasiOS.Apps.Abi;
 using PegasiOS.Apps.Interfaces;
 using PegasiOS.Wasm;
@@ -61,7 +62,7 @@ internal sealed class WasmApp
 
     /// <param name="engine">What runs the module.</param>
     /// <param name="module">The app's .wasm file.</param>
-    /// <param name="view">The app's layout.</param>
+    /// <param name="screen">The app's screen.</param>
     /// <param name="interfaces">The names of the interfaces of the system the app was granted.</param>
     /// <param name="services">What of the phone the interfaces of the system work on.</param>
     /// <param name="log">Writes a line of the app to the kernel's log.</param>
@@ -72,14 +73,15 @@ internal sealed class WasmApp
     /// <exception cref="System.IO.InvalidDataException">The system has no interface of one of those names.</exception>
     /// <remarks>
     /// The phone's parts come in one object, so that every argument is in a register. With
-    /// <c>this</c>, a ninth argument goes on the stack, and on ARM64 Cosmos returns to address
-    /// 0 from a method that makes such a call and catches an exception, as the screen that
-    /// loads an app does. docs/app-architecture.md, "On Cosmos 3.0.101", has what was measured.
+    /// <c>this</c>, a ninth argument goes on the stack, and on ARM64 Cosmos 3.0.101 returns to
+    /// a wrong address from a method that makes such a call and catches an exception, as the
+    /// screen that loads an app does. 3.0.109 no longer shows it. docs/app-architecture.md, "On
+    /// Cosmos 3.0.109", has what was measured.
     /// </remarks>
-    public WasmApp(IWasmEngine engine, WasmModule module, IAppView view, IReadOnlyList<string> interfaces, PhoneServices services, Action<string> log)
+    public WasmApp(IWasmEngine engine, WasmModule module, IScreen screen, IReadOnlyList<string> interfaces, PhoneServices services, Action<string> log)
     {
         _log = log;
-        _interface = new AppInterface(view, _writer, log);
+        _interface = new AppInterface(screen, _writer, log);
 
         WasmImports[] imports = new WasmImports[interfaces.Count + 1];
         imports[0] = _interface.CreateImports();
@@ -117,6 +119,21 @@ internal sealed class WasmApp
         }
 
         Call(AppAbi.Run, action);
+    }
+
+    /// <summary>
+    /// The system gives the app a file to open: the app reads its path with "opened-file", and
+    /// the action it asked for the layout's event of it runs.
+    /// </summary>
+    /// <param name="path">The file's path on the phone's volume.</param>
+    /// <param name="openEvent">The event the layout names for it (onOpen), null for none: the app then only has the path.</param>
+    public void Open(string path, string? openEvent)
+    {
+        _interface.OpenedFile = path;
+        if (openEvent is not null && HasAction(openEvent))
+        {
+            Raise(openEvent);
+        }
     }
 
     /// <summary>Whether the app asked for an action when the layout raises that event.</summary>

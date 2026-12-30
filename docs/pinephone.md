@@ -94,11 +94,11 @@ PINE64's [Datasheets](https://pine64.org/documentation/PinePhone/Further_informa
   <sub>About, in the PinePhone virtual machine: what the kernel found of the machine, and how its network is set.</sub>
 </p>
 
-What the About app reports on this VM (Cosmos 3.0.101):
+What the About app reports on this VM (Cosmos 3.0.109):
 
 - Display: `720x1440 virtio-gpu`.
-- CPU: one core online. Cosmos 3.0.101 counts a single CPU on ARM64 (`ARM64PlatformInitializer.GetCpuCount` returns 1), so the three others are never started.
-- Memory: 2766 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
+- CPU: one core online. Cosmos 3.0.109 counts a single CPU on ARM64 (`ARM64PlatformInitializer.GetCpuCount` returns 1), so the three others are never started.
+- Memory: 2779 MB. Cosmos's page allocator takes the largest usable region of the memory map, not all of the 3072 MB.
 - Storage: `vblk0`, 32 GB.
 - Touch: `virtio-mouse`. Cosmos's pointer manager takes the buttons of an absolute device and not its position (`MouseManager.HandleAbsolute`), so a tablet or a touch device would not move the pointer: the VM uses a relative mouse.
 - Network: `virtio-net`, with the hardware address QEMU gives its device, `52:54:00:12:34:56`, and what QEMU's own DHCP server leases it: the IP address `10.0.2.15`, the subnet mask `255.255.255.0`, the gateway `10.0.2.2` and the DNS server `10.0.2.3`. The phone asks for that lease the first time something needs the network, which is About when nothing was downloaded before it was opened. With `--offline` the six rows read `none`.
@@ -124,18 +124,18 @@ The driver is in `src/PegasiOS/Hardware/`, in three layers:
 
 It was checked on Linux, the driver's files compiled as they are. Its I2C transfers ran against QEMU's model of the controller, on the `orangepi-pc` machine (Allwinner H3), whose TWI controllers are the A64's, with an EEPROM of 16-bit addresses at 0x5D standing for the GT917S: it held the controller's identification and each report the test wrote into it. QEMU has no pin controller on that machine, so the pins' registers and the reset's timing were recorded and read back against the values of the A64 manual and of Goodix's guide. The 28 checks cover the bus clock, the pins, the reset's timing, the identification, one and two fingers, the release, a report that makes no sense, an address nobody answers and a screen of another size. A model is not the chip: the GT917S itself, its timing, and whether writing 1 clears the A64's interrupt flag (QEMU's model raises it again after any write) are proven only when the phone runs it.
 
-The kernel does not start it yet. A driver of Cosmos 3.0.101 reaches registers only through a node its HAL published, and the ARM64 HAL publishes the nodes of QEMU's `virt` machine only. The next section has what the phone needs first.
+The kernel does not start it yet. A driver of Cosmos reaches registers through a node of the driver kit, and Cosmos 3.0.109 publishes none for the A64's devices: from a device tree it takes a PCI host and virtio devices only. The kernel can publish them itself, as [GlieseOS](https://github.com/valentinbreiz/GlieseOS) does for its watch. The next section has what the phone needs first.
 
 ## What the real phone needs
 
 Only the touch panel's driver is written, and the kernel does not start it. The VM proves the kernel, the shell and its components, not the hardware. Booting on a PinePhone needs at least:
 
 - a boot path: the phone starts U-Boot and hands over a device tree, where the VM gives UEFI and ACPI. Tow-Boot, the U-Boot PINE64 points to, offers UEFI boot, which is how Limine starts in the VM, but it does not turn the display on. Limine on it is not tried;
-- a serial console on the A64's UART0 (0x01C28000), compatible with a 16550: Cosmos 3.0.101 writes to the PL011 of `virt` at 0x09000000;
-- the A64's GIC-400, at 0x01C81000, read from the device tree: Cosmos 3.0.101 takes the GIC from ACPI, or else at the addresses of `virt`;
-- a node of the driver kit for each device of the device tree, as Linux makes one, so a driver can take TWI0 by its `compatible` and reach its registers;
+- a serial console on the A64's UART0 (0x01C28000), compatible with a 16550: Cosmos 3.0.109 writes to the PL011 of `virt` at 0x09000000;
+- the A64's GIC-400, at 0x01C81000, read from the device tree: Cosmos 3.0.109 reads a GICv3 there, and the GIC-400 is a GICv2, which it takes from ACPI, or else at the addresses of `virt`;
+- a node of the driver kit for each device a driver is written for, published by the kernel as GlieseOS does, so a driver can take TWI0 by its `compatible` and reach its registers;
 - the AXP803, over the A64's RSB bus, for power: GPIO0-LDO first, without which the panel, the touch controller and its bus have none. Then the battery level and the power button;
 - the display pipeline of the A64 (display engine, TCON0, MIPI DSI) and the XBD599 panel with its ST7703 controller;
 - the touch driver above, started from its node, giving the shell's pointer the finger;
 - the A64 MMC controller for the eMMC and the microSD card;
-- a network: the RTL8723CS for Wi-Fi, or the modem. Without one the Store has no repository to read, and the phone has About and the Store for apps.
+- a network: the RTL8723CS for Wi-Fi, or the modem. Without one the Store has no repository to read, and the phone has About, Settings and the Store for apps.

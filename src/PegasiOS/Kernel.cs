@@ -5,12 +5,12 @@ using System.Diagnostics;
 using Aura.UI;
 using Cosmos.Kernel.System.Diagnostics;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Timers;
 using PegasiOS.Hardware;
 using PegasiOS.Network;
 using PegasiOS.Packages;
+using PegasiOS.Settings;
 using PegasiOS.Shell;
 using PegasiOS.Storage;
 using PegasiOS.Wasm;
@@ -47,17 +47,24 @@ public class Kernel : Sys.Kernel
             MouseManager.SetPosition(canvas.Width / 2, canvas.Height / 2);
 
             // The kit starts with its own skin, which its desktop components keep. Its touch
-            // components and the shell's own take their frames from the shell's skin.
-            Gui.Initialize(canvas, PCScreenFont.DefaultFont);
+            // components and the shell's own take their frames from the shell's skin, and every
+            // component draws its text in the shell's font.
+            Gui.Initialize(canvas, ShellFont.Load());
             ShellSkin.Load();
 
             // The apps: the ones of the image, and the ones installed on the phone's storage.
             // More come from the online repository, which nothing reaches before an app asks.
             PhoneStorage storage = PhoneStorage.Open();
+
+            // The settings the storage keeps: the network takes an address set by hand at
+            // once, and the shell takes the rest as it starts.
+            PhoneSettings settings = PhoneSettings.Load(storage);
             PhoneNetwork network = new();
+            network.UseAddress(settings.Address);
+
             PackageRepository repository = new(PackageRepository.DefaultUrl, network);
             PackageManager packages = new(BuiltInPackages.Load(), storage, repository, WasmEngines.Create());
-            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), network, storage, packages);
+            _shell = new PhoneShell(canvas, PhoneFactsReader.Read(canvas), settings, network, storage, packages);
 
             Log.WriteString("[PegasiOS] panel ");
             Log.WriteNumber(canvas.Width);
@@ -100,7 +107,8 @@ public class Kernel : Sys.Kernel
                     lastCollect = now;
                 }
 
-                if (!shell.Update(DateTime.Now))
+                // The clock's time is UTC: the shell puts it in the phone's time zone.
+                if (!shell.Update(DateTime.UtcNow))
                 {
                     shell.EndPass(Stopwatch.GetTimestamp() - passStart);
                     TimerManager.Wait(IdleWaitMs);

@@ -521,6 +521,8 @@ internal static class Program
         {
             case "system":
                 return "what the phone is";
+            case "settings":
+                return "the phone's settings and its network address";
             case "memory":
                 return "the memory's figures";
             case "processes":
